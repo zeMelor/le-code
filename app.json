@@ -1,9 +1,12 @@
 {
   "name": "AETHER",
   "version": "1.0.0",
-  "iconBackground": "#050814",
+  "icon": "./assets/icon.png",
+  "iconBackground": "#040714",
   "splash": {
-    "background": "#050814"
+    "background": "#040714",
+    "image": "./assets/icon.png",
+    "size": 180
   },
   "plugins": {
     "ar": "*"
