@@ -1981,12 +1981,24 @@ export class AetherEngine {
         }
       }
 
-      // 3. Pick closest unlocked piece & update live bouncing trajectory as it moves!
+      // 3. Pick closest unlocked piece (full-bar segment distance for prisms so outer tips grab effortlessly!)
       let picked: PieceVisual | null = null
       let bestDist = 0.82
       for (const vis of this.pieceVisuals.values()) {
         if (vis.spec.locked) continue
-        const d = Math.hypot(wx - vis.spec.x, wy - vis.spec.y)
+        let d: number
+        if (vis.spec.kind === "prism") {
+          const rad = -vis.spec.angle * DEG2RAD
+          const rx = wx - vis.spec.x
+          const ry = wy - vis.spec.y
+          const lx = rx * Math.cos(rad) - ry * Math.sin(rad)
+          const ly = rx * Math.sin(rad) + ry * Math.cos(rad)
+          const hx = 0.85 * (vis.spec.size ?? 1.0)
+          const clampedX = Math.max(-hx, Math.min(hx, lx))
+          d = Math.hypot(lx - clampedX, ly)
+        } else {
+          d = Math.hypot(wx - vis.spec.x, wy - vis.spec.y)
+        }
         if (d < bestDist) {
           bestDist = d
           picked = vis

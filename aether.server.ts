@@ -270,8 +270,16 @@ const AI_COMPOSER_SYSTEM = [
   "Модули: splitter (раздваивает поток влево/вправо, ставь прямо под источником на y=2.25), prism (хрустальная призма: слева x<0 ставь angle=-34..-38 чтобы отбивать к центру вправо; справа x>0 ставь angle=+34..+38 чтобы отбивать к центру влево), well (гравитационная астролябия), bumper (импульсный батут внизу y=-2.4..-1.8), ring (золотое кольцо гармонии).",
   "Собери 6–7 модулей так, чтобы поток сфер ГАРАНТИРОВАННО попадал в первый модуль под источником (x рядом с emitterX) и запускал богатую непрерывную цепную реакцию отскоков и мелодий.",
   "Лады mood: aether (космос/синий/стекло), neon (киберпанк/ночь/фиолетовый/розовый), zen (природа/лес/дождь/зелёный/спокойствие), solar (закат/золото/тёплый свет/лампа/арфа).",
-  "title (до 26 символов) и poeticNote (до 64 символов) пиши поэтично по-русски.",
+  "title (до 24 символов) и poeticNote (1 короткая законченная фраза до 56 символов) пиши поэтично по-русски.",
 ].join(" ")
+
+function trimClean(text: string, maxLen: number): string {
+  const clean = text.replace(/\s+/g, " ").trim()
+  if (clean.length <= maxLen) return clean
+  const cut = clean.slice(0, maxLen)
+  const sp = cut.lastIndexOf(" ")
+  return (sp > maxLen * 0.55 ? cut.slice(0, sp) : cut).replace(/[,:;—\-]+$/, "")
+}
 
 function sanitizeAiReply(
   d: AiGeneratedSculpture,
@@ -324,8 +332,8 @@ function sanitizeAiReply(
   }
 
   return {
-    title: (d.title || fallbackTitle).trim().slice(0, 30),
-    poeticNote: (d.poeticNote || "Сгенерировано AI-композитором LeCodes").trim().slice(0, 74),
+    title: trimClean(d.title || fallbackTitle, 30),
+    poeticNote: trimClean(d.poeticNote || "Сгенерировано AI-композитором LeCodes", 86),
     mood,
     bpm,
     emitter: {

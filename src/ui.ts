@@ -41,11 +41,11 @@ export function attachStudioUI(
 ): AetherUIHandle {
   // --- Top HUD (strictly Manrope-verified glyphs: · × ‹ › ← → + − ° •) ---
   const modeHarmonyBtn = UIButton(
-    UIText("Гармония").style({ color: "#ffffff", fontSize: 12, fontWeight: 700 }),
+    UIText("Гармония").style({ color: "#ffffff", fontSize: 11, fontWeight: 700 }),
   )
     .style({
       paddingVertical: 5,
-      paddingHorizontal: 9,
+      paddingHorizontal: 8,
       borderRadius: 99,
       backgroundColor: "#38bdf8",
       $pressed: { opacity: 0.8 },
@@ -58,11 +58,11 @@ export function attachStudioUI(
     })
 
   const modeSandboxBtn = UIButton(
-    UIText("Синтез").style({ color: "#cbd5e1", fontSize: 12, fontWeight: 700 }),
+    UIText("Синтез").style({ color: "#cbd5e1", fontSize: 11, fontWeight: 700 }),
   )
     .style({
       paddingVertical: 5,
-      paddingHorizontal: 9,
+      paddingHorizontal: 8,
       borderRadius: 99,
       backgroundColor: "transparent",
       $pressed: { opacity: 0.8 },
@@ -76,10 +76,10 @@ export function attachStudioUI(
       }
     })
 
-  const aiBtn = UIButton(UIText("AI").style({ color: "#c084fc", fontSize: 12, fontWeight: 800 }))
+  const aiBtn = UIButton(UIText("AI").style({ color: "#c084fc", fontSize: 11, fontWeight: 800 }))
     .style({
       paddingVertical: 5,
-      paddingHorizontal: 9,
+      paddingHorizontal: 7,
       borderRadius: 99,
       backgroundColor: "rgba(168, 85, 247, 0.18)",
       borderWidth: 1,
@@ -92,10 +92,10 @@ export function attachStudioUI(
       aiModal.show()
     })
 
-  const arBtn = UIButton(UIText("AR").style({ color: "#fde047", fontSize: 12, fontWeight: 800 }))
+  const arBtn = UIButton(UIText("AR").style({ color: "#fde047", fontSize: 11, fontWeight: 800 }))
     .style({
       paddingVertical: 5,
-      paddingHorizontal: 8,
+      paddingHorizontal: 7,
       borderRadius: 99,
       backgroundColor: "rgba(250, 204, 21, 0.16)",
       borderWidth: 1,
@@ -109,11 +109,11 @@ export function attachStudioUI(
     })
 
   const galleryBtn = UIButton(
-    UIText("Галерея").style({ color: "#e2e8f0", fontSize: 11, fontWeight: 600 }),
+    UIText("Галерея").style({ color: "#e2e8f0", fontSize: 10.5, fontWeight: 600 }),
   )
     .style({
       paddingVertical: 5,
-      paddingHorizontal: 8,
+      paddingHorizontal: 7,
       borderRadius: 99,
       backgroundColor: "rgba(255, 255, 255, 0.09)",
       borderWidth: 1,
@@ -312,10 +312,10 @@ export function attachStudioUI(
       UIRow(
         UIText("AETHER").style({
           color: "#f8fafc",
-          fontSize: 12,
+          fontSize: 11,
           fontWeight: 800,
-          letterSpacing: 1.0,
-          marginRight: 2,
+          letterSpacing: 0.6,
+          marginRight: 1,
         }),
         UIRow(modeHarmonyBtn, modeSandboxBtn).style({
           backgroundColor: "rgba(15, 23, 42, 0.85)",
@@ -324,13 +324,13 @@ export function attachStudioUI(
           borderWidth: 1,
           borderColor: "rgba(148, 163, 184, 0.2)",
         }),
-      ).style({ alignItems: "center", gap: 4 }),
-      UIRow(aiBtn, arBtn, galleryBtn).style({ alignItems: "center", gap: 4 }),
+      ).style({ alignItems: "center", gap: 3 }),
+      UIRow(aiBtn, arBtn, galleryBtn).style({ alignItems: "center", gap: 3 }),
     ).style({
       justifyContent: "space-between",
       alignItems: "center",
       paddingVertical: 5,
-      paddingHorizontal: 9,
+      paddingHorizontal: 7,
       borderRadius: 99,
       backgroundColor: "rgba(8, 13, 30, 0.8)",
       backdropBlur: 20,
@@ -342,8 +342,8 @@ export function attachStudioUI(
   )
     .style({
       top: "safe-top",
-      left: 10,
-      right: 10,
+      left: 8,
+      right: 8,
       paddingTop: 6,
       gap: 6,
       colorScheme: "dark",
@@ -444,11 +444,11 @@ export function attachStudioUI(
     alignItems: "center",
   })
 
-  const moodBtnText = UIText("Лад: Эфир").style({ color: "#38bdf8", fontSize: 10.5, fontWeight: 700 })
+  const moodBtnText = UIText("• Эфир").style({ color: "#38bdf8", fontSize: 10.5, fontWeight: 700 })
   const moodBtn = UIButton(moodBtnText)
     .style({
       paddingVertical: 5,
-      paddingHorizontal: 6,
+      paddingHorizontal: 7,
       borderRadius: 99,
       backgroundColor: "rgba(56, 189, 248, 0.14)",
       borderWidth: 1,
@@ -522,11 +522,11 @@ export function attachStudioUI(
   )
     .style({
       bottom: "safe-bottom",
-      left: 10,
-      right: 10,
+      left: 8,
+      right: 8,
       paddingTop: 8,
       paddingBottom: 10,
-      paddingHorizontal: 8,
+      paddingHorizontal: 6,
       gap: 7,
       borderRadius: 20,
       backgroundColor: "rgba(8, 13, 30, 0.82)",
@@ -616,15 +616,15 @@ export function attachStudioUI(
     fontSize: 13,
     textAlign: "center",
   })
-  const victoryNextLabel = UIText("Следующее созвездие →").style({
+  const victoryNextLabel = UIText("Следующий этап →").style({
     color: "#090e1f",
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: 800,
   })
   const victoryNextBtn = UIButton(victoryNextLabel)
     .style({
       paddingVertical: 10,
-      paddingHorizontal: 18,
+      paddingHorizontal: 14,
       borderRadius: 99,
       backgroundColor: "#fde047",
       $pressed: { opacity: 0.85 },
@@ -641,13 +641,13 @@ export function attachStudioUI(
     })
 
   const victoryStayBtn = UIButton(
-    UIText("Слушать дальше").style({ color: "#94a3b8", fontSize: 12, fontWeight: 600 }),
+    UIText("Слушать").style({ color: "#cbd5e1", fontSize: 12, fontWeight: 600 }),
   )
     .style({
-      paddingVertical: 8,
+      paddingVertical: 10,
       paddingHorizontal: 14,
       borderRadius: 99,
-      backgroundColor: "rgba(255,255,255,0.06)",
+      backgroundColor: "rgba(255,255,255,0.08)",
     })
     .named("btn-stay")
     .onClick(() => {
@@ -660,8 +660,8 @@ export function attachStudioUI(
       victoryBody,
       UIRow(victoryStayBtn, victoryNextBtn).style({ gap: 8, marginTop: 8, justifyContent: "center" }),
     ).style({
-      width: 320,
-      padding: 22,
+      width: 326,
+      padding: 18,
       gap: 10,
       alignItems: "center",
       borderRadius: 24,
@@ -1083,7 +1083,7 @@ export function attachStudioUI(
       sandboxHintText.text = `${engine.activeTitle} · ${chordName} · Свайп — арпеджио`
     }
 
-    moodBtnText.text = `Лад: ${theme.label}`
+    moodBtnText.text = `• ${theme.label}`
     moodBtnText.style({ color: theme.primaryHex })
     bpmText.text = `${engine.emitter.bpm} BPM`
     gyroText.text = engine.gyroEnabled ? "Гиро*" : "Гиро"
@@ -1106,7 +1106,7 @@ export function attachStudioUI(
     victoryBody.text = isFinal
       ? "Все 6 созвездий открыты! Попробуй Свободный Синтез, AI Vision и AR-комнату."
       : `Этап «${def.title}» зазвучал в полной гармонии.`
-    victoryNextLabel.text = isFinal ? "Открыть Свободный Синтез →" : "Следующее созвездие →"
+    victoryNextLabel.text = isFinal ? "Открыть Синтез →" : "Следующий этап →"
     victoryModal.show()
   }
 

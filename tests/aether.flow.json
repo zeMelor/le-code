@@ -38,19 +38,19 @@
     {
       "tap": "btn-mood",
       "expect": {
-        "text": "Лад: Неон"
+        "text": "• Неон"
       }
     },
     {
       "tap": "btn-mood",
       "expect": {
-        "text": "Лад: Дзен"
+        "text": "• Дзен"
       }
     },
     {
       "tap": "btn-mood",
       "expect": {
-        "text": "Лад: Солярис"
+        "text": "• Солярис"
       }
     },
     {
