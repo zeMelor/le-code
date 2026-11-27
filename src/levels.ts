@@ -153,4 +153,21 @@ export const SANDBOX_PRESETS: PresetDef[] = [
       { id: "rg1", kind: "ring", x: 0.0, y: 0.45, angle: 0, size: 1.0 },
     ],
   },
+  {
+    id: "solar-temple",
+    title: "Храм Соляриса",
+    author: "calmgnom",
+    mood: "solar",
+    emitter: { x: 0.0, y: 3.75, angle: -90, speed: 3.1, bpm: 96 },
+    pieces: [
+      { id: "sp1", kind: "splitter", x: 0.0, y: 2.35, angle: 0, size: 1.0 },
+      { id: "pr1", kind: "prism", x: -2.05, y: 0.9, angle: -28, size: 1.15 },
+      { id: "pr2", kind: "prism", x: 2.05, y: 0.9, angle: 28, size: 1.15 },
+      { id: "rg1", kind: "ring", x: -0.85, y: -0.2, angle: 0, size: 1.0 },
+      { id: "rg2", kind: "ring", x: 0.85, y: -0.2, angle: 0, size: 1.0 },
+      { id: "pr3", kind: "prism", x: 0.0, y: -1.25, angle: 0, size: 0.9 },
+      { id: "bm1", kind: "bumper", x: -1.05, y: -2.35, angle: 0, size: 1.0 },
+      { id: "bm2", kind: "bumper", x: 1.05, y: -2.35, angle: 0, size: 1.0 },
+    ],
+  },
 ]

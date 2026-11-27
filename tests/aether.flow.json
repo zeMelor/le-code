@@ -38,13 +38,33 @@
     {
       "tap": "btn-mood",
       "expect": {
-        "text": "Тембр: Неон"
+        "text": "Лад: Неон"
+      }
+    },
+    {
+      "tap": "btn-mood",
+      "expect": {
+        "text": "Лад: Дзен"
+      }
+    },
+    {
+      "tap": "btn-mood",
+      "expect": {
+        "text": "Лад: Солярис"
+      }
+    },
+    {
+      "tap": "preset-3",
+      "expect": {
+        "text": "Солярис",
+        "log": "AETHER:preset=solar-temple"
       }
     },
     {
       "tap": "btn-ai",
       "expect": {
-        "text": "AI Композитор Эфира"
+        "text": "AI Композитор Эфира",
+        "node": "btn-ai-photo"
       }
     },
     {

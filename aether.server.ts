@@ -1,5 +1,5 @@
-// LeCodes Zero-Ops Backend: Cloud Gallery + Built-in AI Composer (ai.send<T>)
-// Note: Creation model schema is locked to stay 100% compatible with LeCodes production DB.
+// LeCodes Zero-Ops Backend: Cloud Gallery + Multimodal AI Vision/Text Composer (`ai.send<T>`)
+// Note: Creation model schema is strictly locked to remain 100% compatible with LeCodes production DB.
 const Creation = model({
   title: t.string(),
   author: t.string(),
@@ -46,6 +46,22 @@ const SEED_SCULPTURES = [
     ]),
   },
   {
+    title: "Рассвет Соляриса",
+    author: "calmgnom",
+    mood: "solar",
+    bpm: 96,
+    likes: 13,
+    emitterJson: JSON.stringify({ x: 0, y: 3.75, angle: -90, speed: 3.1, bpm: 96 }),
+    piecesJson: JSON.stringify([
+      { id: "s1", kind: "splitter", x: 0, y: 2.25, angle: 0, size: 1.0 },
+      { id: "p1", kind: "prism", x: -2.05, y: 0.45, angle: -35, size: 1.15 },
+      { id: "p2", kind: "prism", x: 2.05, y: 0.45, angle: 35, size: 1.15 },
+      { id: "r1", kind: "ring", x: 0, y: -0.35, angle: 0, size: 1.0 },
+      { id: "b1", kind: "bumper", x: -0.95, y: -2.3, angle: 0, size: 1.0 },
+      { id: "b2", kind: "bumper", x: 0.95, y: -2.3, angle: 0, size: 1.0 },
+    ]),
+  },
+  {
     title: "Сад Хрустальной Росы",
     author: "Zen Flow",
     mood: "zen",
@@ -61,22 +77,6 @@ const SEED_SCULPTURES = [
       { id: "r1", kind: "ring", x: 0, y: 0.45, angle: 0, size: 1.0 },
     ]),
   },
-  {
-    title: "Орбита Сатурна",
-    author: "Aether Lab",
-    mood: "aether",
-    bpm: 96,
-    likes: 9,
-    emitterJson: JSON.stringify({ x: 1.6, y: 3.65, angle: -96, speed: 3.2, bpm: 96 }),
-    piecesJson: JSON.stringify([
-      { id: "p1", kind: "prism", x: 1.35, y: 1.35, angle: 36, size: 1.15 },
-      { id: "g1", kind: "well", x: -0.2, y: 0.25, angle: 0, size: 1.05 },
-      { id: "s1", kind: "splitter", x: -1.45, y: 0.85, angle: 12, size: 1.0 },
-      { id: "p2", kind: "prism", x: -1.85, y: -1.45, angle: -34, size: 1.15 },
-      { id: "b1", kind: "bumper", x: 1.15, y: -2.25, angle: 0, size: 1.05 },
-      { id: "r1", kind: "ring", x: 0.15, y: -1.25, angle: 0, size: 1.0 },
-    ]),
-  },
 ]
 
 const db = defineDb({ Creation }).seed(async (seedDb) => {
@@ -84,6 +84,8 @@ const db = defineDb({ Creation }).seed(async (seedDb) => {
     await seedDb.creation.insert(item)
   }
 })
+
+export type ValidMood = "aether" | "neon" | "zen" | "solar"
 
 export interface CreationDto {
   id: number
@@ -109,11 +111,11 @@ export interface ComposedPieceDto {
 export interface ComposedSculptureDto {
   title: string
   poeticNote: string
-  mood: "aether" | "neon" | "zen"
+  mood: ValidMood
   bpm: number
   emitter: { x: number; y: number; angle: number; speed: number; bpm: number }
   pieces: ComposedPieceDto[]
-  source: "ai" | "procedural"
+  source: "ai" | "vision" | "procedural"
 }
 
 export async function listCreations(): Promise<CreationDto[]> {
@@ -175,11 +177,19 @@ function proceduralSculpture(prompt: string): ComposedSculptureDto {
   const lower = clean.toLowerCase()
   const h = hashPrompt(lower)
 
-  let mood: "aether" | "neon" | "zen" = "aether"
+  let mood: ValidMood = "aether"
   if (/неон|кибер|ток|ноч|син|рейв|cyber|neon|tokyo|synth/.test(lower)) mood = "neon"
   else if (/дзен|лес|сад|бамбук|дожд|спок|калимб|zen|rain|forest|kyoto|calm/.test(lower)) mood = "zen"
+  else if (/солн|закат|рассвет|золот|огон|тепл|янтар|solar|sun|gold|warm|sunset/.test(lower)) mood = "solar"
 
-  const bpm = mood === "neon" ? 124 + (h % 20) : mood === "zen" ? 80 + (h % 16) : 96 + (h % 20)
+  const bpm =
+    mood === "neon"
+      ? 124 + (h % 20)
+      : mood === "zen"
+        ? 80 + (h % 16)
+        : mood === "solar"
+          ? 92 + (h % 18)
+          : 96 + (h % 20)
   const variant = h % 3
   const title = clean.slice(0, 28)
 
@@ -241,7 +251,7 @@ function proceduralSculpture(prompt: string): ComposedSculptureDto {
 interface AiGeneratedSculpture {
   title: string
   poeticNote: string
-  mood: "aether" | "neon" | "zen"
+  mood: "aether" | "neon" | "zen" | "solar"
   bpm: number
   emitterX: number
   emitterAngle: number
@@ -253,86 +263,123 @@ interface AiGeneratedSculpture {
   }>
 }
 
-/**
- * Built-in LeCodes AI Composer (`ai.send<T>`): turns a short Russian/English mood prompt
- * into a musically balanced 3D kinetic sculpture directly on the platform Pro tier.
- */
+const AI_COMPOSER_SYSTEM = [
+  "Ты композитор и архитектор 3D кинетических музыкальных скульптур AETHER.",
+  "Сферы вылетают сверху из источника (emitterX в [-2.0..2.0], y=3.7, emitterAngle в [-102..-78], где -90 строго вниз, скорость 3.2, гравитация -5.6).",
+  "Поле игры: x от -2.4 до 2.4, y от -2.7 до 2.4.",
+  "Модули: splitter (раздваивает поток влево/вправо, ставь прямо под источником на y=2.25), prism (хрустальная призма: слева x<0 ставь angle=-34..-38 чтобы отбивать к центру вправо; справа x>0 ставь angle=+34..+38 чтобы отбивать к центру влево), well (гравитационная астролябия), bumper (импульсный батут внизу y=-2.4..-1.8), ring (золотое кольцо гармонии).",
+  "Собери 6–7 модулей так, чтобы поток сфер ГАРАНТИРОВАННО попадал в первый модуль под источником (x рядом с emitterX) и запускал богатую непрерывную цепную реакцию отскоков и мелодий.",
+  "Лады mood: aether (космос/синий/стекло), neon (киберпанк/ночь/фиолетовый/розовый), zen (природа/лес/дождь/зелёный/спокойствие), solar (закат/золото/тёплый свет/лампа/арфа).",
+  "title (до 26 символов) и poeticNote (до 64 символов) пиши поэтично по-русски.",
+].join(" ")
+
+function sanitizeAiReply(
+  d: AiGeneratedSculpture,
+  fallbackTitle: string,
+  source: "ai" | "vision",
+): ComposedSculptureDto {
+  const mood: ValidMood =
+    d.mood === "neon" || d.mood === "zen" || d.mood === "solar" ? d.mood : "aether"
+  const bpm = Math.round(clampNum(d.bpm, 76, 152))
+  const emitterX = clampNum(d.emitterX, -2.0, 2.0)
+  const emitterAngle = clampNum(d.emitterAngle, -102, -78)
+  const allowedKinds = new Set(["prism", "bumper", "well", "splitter", "ring"])
+
+  const pieces: ComposedPieceDto[] = (Array.isArray(d.pieces) ? d.pieces : [])
+    .filter((p) => p && allowedKinds.has(p.kind))
+    .slice(0, 8)
+    .map((p, idx) => {
+      const px = Number(clampNum(p.x, -2.35, 2.35).toFixed(2))
+      const py = Number(clampNum(p.y, -2.75, 2.45).toFixed(2))
+      let ang = Math.round(clampNum(p.angle, -55, 55))
+      // Gently ensure outer prisms bounce spheres inward toward the musical stage
+      if (p.kind === "prism" && px < -1.1 && ang > 0) ang = -ang
+      if (p.kind === "prism" && px > 1.1 && ang < 0) ang = -ang
+      return {
+        id: `ai${idx + 1}`,
+        kind: p.kind,
+        x: px,
+        y: py,
+        angle: ang,
+        size: p.kind === "prism" ? 1.15 : 1.0,
+      }
+    })
+
+  if (pieces.length < 3) {
+    return proceduralSculpture(fallbackTitle)
+  }
+
+  const hasCatcher = pieces.some(
+    (p) => Math.abs(p.x - emitterX) < 0.85 && p.y > 0.2 && p.y < 2.9,
+  )
+  if (!hasCatcher) {
+    pieces.unshift({
+      id: "ai0",
+      kind: "splitter",
+      x: Number(emitterX.toFixed(2)),
+      y: 2.25,
+      angle: 0,
+      size: 1.0,
+    })
+  }
+
+  return {
+    title: (d.title || fallbackTitle).trim().slice(0, 30),
+    poeticNote: (d.poeticNote || "Сгенерировано AI-композитором LeCodes").trim().slice(0, 74),
+    mood,
+    bpm,
+    emitter: {
+      x: Number(emitterX.toFixed(2)),
+      y: 3.7,
+      angle: Math.round(emitterAngle),
+      speed: 3.2,
+      bpm,
+    },
+    pieces,
+    source,
+  }
+}
+
+/** Text-to-Sculpture AI Composer powered by LeCodes built-in `ai.send<T>`. */
 export async function composeSculpture(prompt: string): Promise<ComposedSculptureDto> {
   const cleanPrompt = (prompt || "").trim().slice(0, 120)
   if (!cleanPrompt) {
     return proceduralSculpture("Северное сияние")
   }
-
   try {
     const reply = await ai.send<AiGeneratedSculpture>({
-      system: [
-        "Ты композитор 3D кинетических музыкальных скульптур AETHER.",
-        "Сфера летит сверху из источника (emitterX в [-2.0..2.0], y=3.7, emitterAngle в [-105..-75], где -90 строго вниз, скорость 3.2, гравитация -5.6).",
-        "Поле игры: x от -2.4 до 2.4, y от -2.9 до 2.5.",
-        "Модули: prism (наклонная стеклянная панель, angle -36 направляет вправо, +36 влево), splitter (раздваивает поток влево/вправо, ставь прямо под источником на y=2.2), well (грави-линза), bumper (батут, подбрасывает вверх, ставь внизу y=-2.4..-1.8), ring (золотое кольцо гармонии).",
-        "Создай 6-7 модулей так, чтобы поток сфер ГАРАНТИРОВАННО попадал в первый модуль под источником (x рядом с emitterX) и запускал красивую цепочку отскоков через остальные модули.",
-        "Выбери подходящий лад mood: aether (космос/стекло), neon (кибер/ночь/синт), zen (природа/спокойствие/калимба).",
-        "title и poeticNote пиши красиво по-русски (title до 26 символов, poeticNote до 68 символов).",
-      ].join(" "),
+      system: AI_COMPOSER_SYSTEM,
       text: `Создай музыкальную скульптуру по образу: «${cleanPrompt}»`,
       maxTokens: 650,
     })
-
-    const d = reply.data
-    const mood: "aether" | "neon" | "zen" =
-      d.mood === "neon" || d.mood === "zen" ? d.mood : "aether"
-    const bpm = Math.round(clampNum(d.bpm, 76, 152))
-    const emitterX = clampNum(d.emitterX, -2.0, 2.0)
-    const emitterAngle = clampNum(d.emitterAngle, -102, -78)
-    const allowedKinds = new Set(["prism", "bumper", "well", "splitter", "ring"])
-
-    const pieces: ComposedPieceDto[] = (Array.isArray(d.pieces) ? d.pieces : [])
-      .filter((p) => p && allowedKinds.has(p.kind))
-      .slice(0, 8)
-      .map((p, idx) => ({
-        id: `ai${idx + 1}`,
-        kind: p.kind,
-        x: Number(clampNum(p.x, -2.4, 2.4).toFixed(2)),
-        y: Number(clampNum(p.y, -2.9, 2.5).toFixed(2)),
-        angle: Math.round(clampNum(p.angle, -60, 60)),
-        size: p.kind === "prism" ? 1.15 : 1.0,
-      }))
-
-    if (pieces.length < 3) {
-      return proceduralSculpture(cleanPrompt)
-    }
-
-    // Guarantee at least one piece intercepts the initial stream so the sculpture always sings
-    const hasCatcher = pieces.some(
-      (p) => Math.abs(p.x - emitterX) < 0.85 && p.y > 0.2 && p.y < 2.9,
-    )
-    if (!hasCatcher) {
-      pieces.unshift({
-        id: "ai0",
-        kind: "splitter",
-        x: Number(emitterX.toFixed(2)),
-        y: 2.25,
-        angle: 0,
-        size: 1.0,
-      })
-    }
-
-    return {
-      title: (d.title || cleanPrompt).trim().slice(0, 32),
-      poeticNote: (d.poeticNote || "Сгенерировано AI-композитором LeCodes").trim().slice(0, 80),
-      mood,
-      bpm,
-      emitter: {
-        x: Number(emitterX.toFixed(2)),
-        y: 3.7,
-        angle: Math.round(emitterAngle),
-        speed: 3.2,
-        bpm,
-      },
-      pieces,
-      source: "ai",
-    }
+    return sanitizeAiReply(reply.data, cleanPrompt, "ai")
   } catch {
     return proceduralSculpture(cleanPrompt)
+  }
+}
+
+/**
+ * Multimodal Vision Synesthesia (`ai.send<T>` + `images: [photo]`):
+ * Reads colors, lighting, objects and atmosphere of a user's photo or live AR camera frame
+ * and composes a playable 3D kinetic musical sculpture reflecting the scene!
+ */
+export async function composeSculptureFromPhoto(
+  photo: File,
+  hint?: string,
+): Promise<ComposedSculptureDto> {
+  const cleanHint = (hint || "").trim().slice(0, 80)
+  const promptText = cleanHint
+    ? `Взгляни на это фото (контекст: «${cleanHint}»). Прочитай его цветовую палитру, освещение, настроение и геометрию объектов, и преврати увиденное в 3D кинетическую музыкальную скульптуру AETHER. В poeticNote коротко упомяни реальную деталь с фото!`
+    : "Взгляни на это фото: прочитай его цвета, свет, геометрию и настроение, и преврати увиденное в 3D кинетическую музыкальную скульптуру AETHER. В poeticNote поэтично упомяни то, что ты увидел на фото!"
+  try {
+    const reply = await ai.send<AiGeneratedSculpture>({
+      system: AI_COMPOSER_SYSTEM,
+      text: promptText,
+      images: [photo],
+      maxTokens: 680,
+    })
+    return sanitizeAiReply(reply.data, cleanHint || "Эхо кадра", "vision")
+  } catch {
+    return proceduralSculpture(cleanHint || "Эхо реального мира")
   }
 }

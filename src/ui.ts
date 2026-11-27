@@ -1,5 +1,6 @@
 import {
   composeSculpture,
+  composeSculptureFromPhoto,
   likeCreation,
   listCreations,
   publishCreation,
@@ -19,12 +20,12 @@ const PIECE_LABELS: Record<PieceKind, string> = {
   wall: "Монолит",
 }
 
-const MOOD_ORDER: MoodId[] = ["aether", "neon", "zen"]
+const MOOD_ORDER: MoodId[] = ["aether", "neon", "zen", "solar"]
 
 const AI_QUICK_PROMPTS = [
   "Северное сияние",
   "Дождливый Токио",
-  "Хрустальный водопад",
+  "Золотой рассвет",
   "Сад луны",
 ]
 
@@ -38,7 +39,7 @@ export function attachStudioUI(
   engine: AetherEngine,
   onEnterAR: () => void,
 ): AetherUIHandle {
-  // --- Top HUD (uses strictly Manrope-verified glyphs: · × ‹ › ← → + − ° •) ---
+  // --- Top HUD (strictly Manrope-verified glyphs: · × ‹ › ← → + − ° •) ---
   const modeHarmonyBtn = UIButton(
     UIText("Гармония").style({ color: "#ffffff", fontSize: 12, fontWeight: 700 }),
   )
@@ -245,10 +246,10 @@ export function attachStudioUI(
 
   // --- Sandbox Presets Sub-bar ---
   const makePresetBtn = (idx: number, label: string) =>
-    UIButton(UIText(label).style({ color: "#e2e8f0", fontSize: 12, fontWeight: 600 }))
+    UIButton(UIText(label).style({ color: "#e2e8f0", fontSize: 11, fontWeight: 600 }))
       .style({
         paddingVertical: 5,
-        paddingHorizontal: 10,
+        paddingHorizontal: 8,
         borderRadius: 99,
         backgroundColor: "rgba(56, 189, 248, 0.14)",
         borderWidth: 1,
@@ -261,10 +262,10 @@ export function attachStudioUI(
         engine.loadPreset(idx)
       })
 
-  const clearBtn = UIButton(UIText("Очистить").style({ color: "#fca5a5", fontSize: 12, fontWeight: 600 }))
+  const clearBtn = UIButton(UIText("Очистить").style({ color: "#fca5a5", fontSize: 11, fontWeight: 600 }))
     .style({
       paddingVertical: 5,
-      paddingHorizontal: 10,
+      paddingHorizontal: 8,
       borderRadius: 99,
       backgroundColor: "rgba(244, 63, 94, 0.14)",
       borderWidth: 1,
@@ -290,8 +291,9 @@ export function attachStudioUI(
       makePresetBtn(0, "Орион"),
       makePresetBtn(1, "Кибер"),
       makePresetBtn(2, "Киото"),
+      makePresetBtn(3, "Солярис"),
       clearBtn,
-    ).style({ gap: 6, justifyContent: "center", flexWrap: "wrap" }),
+    ).style({ gap: 5, justifyContent: "center", flexWrap: "wrap" }),
     sandboxHintText,
   ).style({
     display: "none",
@@ -348,7 +350,7 @@ export function attachStudioUI(
     })
     .named("hud-top")
 
-  // --- Embedded Selected Contraption Inspector Row (lives inside bottomHud -> ZERO overlap!) ---
+  // --- Embedded Selected Contraption Inspector Row (ZERO overlap!) ---
   const selTitleText = UIText("Призма · -20°").style({
     color: "#38bdf8",
     fontSize: 12,
@@ -414,7 +416,7 @@ export function attachStudioUI(
     })
     .named("hud-inspector")
 
-  // --- Bottom Dock (Single-Row Sandbox Palette + Live Controls + Safe-Bottom) ---
+  // --- Bottom Dock (Single-Row Palette + Single-Row Controls) ---
   const makeAddBtn = (kind: PieceKind, label: string, accent: string) =>
     UIButton(UIText(`+${label}`).style({ color: "#f8fafc", fontSize: 11, fontWeight: 700 }))
       .style({
@@ -442,11 +444,11 @@ export function attachStudioUI(
     alignItems: "center",
   })
 
-  const moodBtnText = UIText("Тембр: Эфир").style({ color: "#38bdf8", fontSize: 10.5, fontWeight: 700 })
+  const moodBtnText = UIText("Лад: Эфир").style({ color: "#38bdf8", fontSize: 10.5, fontWeight: 700 })
   const moodBtn = UIButton(moodBtnText)
     .style({
       paddingVertical: 5,
-      paddingHorizontal: 7,
+      paddingHorizontal: 6,
       borderRadius: 99,
       backgroundColor: "rgba(56, 189, 248, 0.14)",
       borderWidth: 1,
@@ -464,7 +466,7 @@ export function attachStudioUI(
   const bpmBtn = UIButton(bpmText)
     .style({
       paddingVertical: 5,
-      paddingHorizontal: 7,
+      paddingHorizontal: 6,
       borderRadius: 99,
       backgroundColor: "rgba(255, 255, 255, 0.08)",
       $pressed: { opacity: 0.75 },
@@ -479,7 +481,7 @@ export function attachStudioUI(
   const gyroBtn = UIButton(gyroText)
     .style({
       paddingVertical: 5,
-      paddingHorizontal: 7,
+      paddingHorizontal: 6,
       borderRadius: 99,
       backgroundColor: "rgba(255, 255, 255, 0.08)",
       $pressed: { opacity: 0.75 },
@@ -495,7 +497,7 @@ export function attachStudioUI(
   )
     .style({
       paddingVertical: 5,
-      paddingHorizontal: 7,
+      paddingHorizontal: 6,
       borderRadius: 99,
       backgroundColor: "rgba(168, 85, 247, 0.18)",
       borderWidth: 1,
@@ -512,7 +514,7 @@ export function attachStudioUI(
     inspectorRow,
     paletteRow,
     UIRow(moodBtn, bpmBtn, gyroBtn, concertBtn, captureBtn, muteBtn).style({
-      gap: 4,
+      gap: 3,
       justifyContent: "center",
       alignItems: "center",
       flexWrap: "wrap",
@@ -524,7 +526,7 @@ export function attachStudioUI(
       right: 10,
       paddingTop: 8,
       paddingBottom: 10,
-      paddingHorizontal: 9,
+      paddingHorizontal: 8,
       gap: 7,
       borderRadius: 20,
       backgroundColor: "rgba(8, 13, 30, 0.82)",
@@ -536,43 +538,64 @@ export function attachStudioUI(
     .named("hud-bottom")
 
   // --- Concert Mode Floating Controls ---
+  const concertChordText = UIText("Cmaj9 · Живой Концерт").style({
+    color: "#fde047",
+    fontSize: 11,
+    fontWeight: 700,
+    textAlign: "center",
+  })
+
   const concertHud = UIWidget(
-    UIRow(
-      UIButton(UIText("Фото").style({ color: "#38bdf8", fontSize: 12, fontWeight: 700 }))
-        .style({
-          paddingVertical: 8,
-          paddingHorizontal: 13,
-          borderRadius: 99,
-          backgroundColor: "rgba(15, 23, 42, 0.78)",
-          backdropBlur: 18,
-          borderWidth: 1,
-          borderColor: "rgba(56, 189, 248, 0.45)",
-        })
-        .onClick(() => {
-          void engine.captureAndShare()
-        }),
-      UIButton(
-        UIText("Живой Концерт · Вернуть панель").style({
-          color: "#f8fafc",
-          fontSize: 12,
-          fontWeight: 700,
-        }),
-      )
-        .style({
-          paddingVertical: 8,
-          paddingHorizontal: 15,
-          borderRadius: 99,
-          backgroundColor: "rgba(15, 23, 42, 0.78)",
-          backdropBlur: 18,
-          borderWidth: 1,
-          borderColor: "rgba(168, 85, 247, 0.45)",
-        })
-        .named("btn-exit-concert")
-        .onClick(() => {
-          soundEngine.playUiTick()
-          engine.setConcertMode(false)
-        }),
-    ).style({ gap: 8, justifyContent: "center", alignItems: "center" }),
+    UIColumn(
+      concertChordText,
+      UIRow(
+        UIButton(UIText("Волна").style({ color: "#fde047", fontSize: 12, fontWeight: 700 }))
+          .style({
+            paddingVertical: 8,
+            paddingHorizontal: 13,
+            borderRadius: 99,
+            backgroundColor: "rgba(250, 204, 21, 0.18)",
+            backdropBlur: 18,
+            borderWidth: 1,
+            borderColor: "rgba(250, 204, 21, 0.45)",
+          })
+          .onClick(() => engine.triggerArpeggioBurst()),
+        UIButton(UIText("Фото").style({ color: "#38bdf8", fontSize: 12, fontWeight: 700 }))
+          .style({
+            paddingVertical: 8,
+            paddingHorizontal: 13,
+            borderRadius: 99,
+            backgroundColor: "rgba(15, 23, 42, 0.78)",
+            backdropBlur: 18,
+            borderWidth: 1,
+            borderColor: "rgba(56, 189, 248, 0.45)",
+          })
+          .onClick(() => {
+            void engine.captureAndShare()
+          }),
+        UIButton(
+          UIText("Вернуть панель").style({
+            color: "#f8fafc",
+            fontSize: 12,
+            fontWeight: 700,
+          }),
+        )
+          .style({
+            paddingVertical: 8,
+            paddingHorizontal: 14,
+            borderRadius: 99,
+            backgroundColor: "rgba(15, 23, 42, 0.78)",
+            backdropBlur: 18,
+            borderWidth: 1,
+            borderColor: "rgba(168, 85, 247, 0.45)",
+          })
+          .named("btn-exit-concert")
+          .onClick(() => {
+            soundEngine.playUiTick()
+            engine.setConcertMode(false)
+          }),
+      ).style({ gap: 7, justifyContent: "center", alignItems: "center" }),
+    ).style({ gap: 6, alignItems: "center" }),
   ).style({
     display: "none",
     bottom: "safe-bottom",
@@ -658,7 +681,7 @@ export function attachStudioUI(
     .onOverlayTap(() => victoryModal.hide())
     .onBack(() => victoryModal.hide())
 
-  // --- Built-in LeCodes AI Composer Modal (`ai.send<T>`) ---
+  // --- Multimodal LeCodes AI Composer Modal (Text + Vision Photo Synesthesia!) ---
   const aiInput = UIInput({
     placeholder: "Опиши образ: космос, дождь, закат...",
     placeholderColor: "#64748b",
@@ -679,7 +702,7 @@ export function attachStudioUI(
     .named("input-ai-prompt")
 
   const aiStatusText = UIText(
-    "LeCodes AI превратит 2–3 слова в живую 3D музыкальную скульптуру",
+    "LeCodes AI превратит слова или любое фото в 3D музыкальную скульптуру",
   ).style({
     color: "#94a3b8",
     fontSize: 11,
@@ -699,10 +722,31 @@ export function attachStudioUI(
       toast(`Создано: ${res.title}`)
       console.log(`AETHER:ai=${res.source}:${res.title}`)
     } catch {
-      toast("Не удалось связаться с AI — попробуй снова")
+      toast("Не удалось связаться с AI")
     } finally {
       aiBusy = false
-      aiStatusText.text = "LeCodes AI превратит 2–3 слова в живую 3D музыкальную скульптуру"
+      aiStatusText.text = "LeCodes AI превратит слова или любое фото в 3D музыкальную скульптуру"
+    }
+  }
+
+  const runAiPhotoCompose = async () => {
+    if (aiBusy) return
+    try {
+      const photo = await openFilePicker({ accept: "image/*" })
+      if (!photo) return
+      aiBusy = true
+      aiStatusText.text = "AI Vision читает цвета и свет фото..."
+      const res = await composeSculptureFromPhoto(photo, aiInput.value)
+      aiModal.hide()
+      engine.loadCustomPatch(res.mood, res.emitter, res.pieces, res.title)
+      sandboxHintText.text = `${res.title} · ${res.poeticNote}`
+      toast(`Фото → ${res.title}`)
+      console.log(`AETHER:vision=${res.source}:${res.title}`)
+    } catch {
+      toast("Выбор фото доступен на устройстве")
+    } finally {
+      aiBusy = false
+      aiStatusText.text = "LeCodes AI превратит слова или любое фото в 3D музыкальную скульптуру"
     }
   }
 
@@ -728,11 +772,11 @@ export function attachStudioUI(
   ).style({ gap: 6, flexWrap: "wrap", justifyContent: "center" })
 
   const aiSubmitBtn = UIButton(
-    UIText("Создать скульптуру →").style({ color: "#090e1f", fontSize: 13, fontWeight: 800 }),
+    UIText("Создать по тексту →").style({ color: "#090e1f", fontSize: 12, fontWeight: 800 }),
   )
     .style({
       paddingVertical: 10,
-      paddingHorizontal: 18,
+      paddingHorizontal: 14,
       borderRadius: 12,
       backgroundColor: "#c084fc",
       $pressed: { opacity: 0.85 },
@@ -741,6 +785,24 @@ export function attachStudioUI(
     .onClick(() => {
       soundEngine.playUiTick()
       void runAiCompose(aiInput.value)
+    })
+
+  const aiPhotoBtn = UIButton(
+    UIText("Из фото (AI Vision)").style({ color: "#fde047", fontSize: 12, fontWeight: 700 }),
+  )
+    .style({
+      paddingVertical: 10,
+      paddingHorizontal: 12,
+      borderRadius: 12,
+      backgroundColor: "rgba(250, 204, 21, 0.16)",
+      borderWidth: 1,
+      borderColor: "rgba(250, 204, 21, 0.45)",
+      $pressed: { opacity: 0.8 },
+    })
+    .named("btn-ai-photo")
+    .onClick(() => {
+      soundEngine.playUiTick()
+      void runAiPhotoCompose()
     })
 
   const aiModal = UIWidget(
@@ -760,7 +822,7 @@ export function attachStudioUI(
       aiStatusText,
       aiChipsRow,
       aiInput,
-      aiSubmitBtn,
+      UIRow(aiPhotoBtn, aiSubmitBtn).style({ gap: 8, justifyContent: "space-between", alignItems: "center" }),
     ).style({
       width: 336,
       padding: 18,
@@ -782,7 +844,7 @@ export function attachStudioUI(
     .onOverlayTap(() => aiModal.hide())
     .onBack(() => aiModal.hide())
 
-  // --- Cloud Gallery Modal (LeCodes Zero-Ops DB + Seeded Showcase) ---
+  // --- Cloud Gallery Modal ---
   const titleInput = UIInput({
     placeholder: "Имя твоей скульптуры...",
     placeholderColor: "#64748b",
@@ -849,7 +911,8 @@ export function attachStudioUI(
     .named("btn-publish")
     .onClick(async () => {
       soundEngine.playUiTick()
-      const chosenTitle = titleInput.value.trim() || engine.activeTitle || `Эфир #${Math.floor(100 + Math.random() * 899)}`
+      const chosenTitle =
+        titleInput.value.trim() || engine.activeTitle || `Эфир #${Math.floor(100 + Math.random() * 899)}`
       try {
         await publishCreation({
           title: chosenTitle,
@@ -860,7 +923,7 @@ export function attachStudioUI(
           piecesJson: JSON.stringify(engine.pieces),
         })
         titleInput.value = ""
-        toast("Скульптура опубликована в Галерею!")
+        toast("Опубликовано в Галерею!")
         await loadGalleryList()
       } catch {
         toast("Сохранено в текущей сессии")
@@ -868,11 +931,16 @@ export function attachStudioUI(
     })
 
   const galleryListBox = UIScrollable(() =>
-    galleryItemsSignal.value.map((item) =>
-      UIRow(
+    galleryItemsSignal.value.map((item) => {
+      const moodKey = (MOOD_ORDER.includes(item.mood as MoodId) ? item.mood : "aether") as MoodId
+      const moodInfo = MOOD_THEMES[moodKey]
+      return UIRow(
         UIColumn(
           UIText(item.title).style({ color: "#f8fafc", fontSize: 13, fontWeight: 700 }),
-          UIText(`${item.author} · ${item.bpm} BPM`).style({ color: "#94a3b8", fontSize: 11 }),
+          UIText(`${item.author} · ${moodInfo.label} · ${item.bpm} BPM`).style({
+            color: "#94a3b8",
+            fontSize: 11,
+          }),
         ).style({ gap: 2 }),
         UIRow(
           UIButton(UIText(`+ ${item.likes}`).style({ color: "#f472b6", fontSize: 11, fontWeight: 700 }))
@@ -884,7 +952,6 @@ export function attachStudioUI(
             })
             .onClick(async () => {
               soundEngine.playUiTick()
-              // Optimistic increment so likes always respond snappily
               galleryItemsSignal.value = galleryItemsSignal.value.map((r) =>
                 r.id === item.id ? { ...r, likes: r.likes + 1 } : r,
               )
@@ -892,24 +959,23 @@ export function attachStudioUI(
                 try {
                   await likeCreation(item.id)
                 } catch {
-                  // keep optimistic state offline
+                  // ignore offline
                 }
               }
             }),
-          UIButton(UIText("Открыть").style({ color: "#38bdf8", fontSize: 12, fontWeight: 700 }))
+          UIButton(UIText("Открыть").style({ color: moodInfo.primaryHex, fontSize: 12, fontWeight: 700 }))
             .style({
               paddingVertical: 5,
               paddingHorizontal: 11,
               borderRadius: 99,
-              backgroundColor: "rgba(56, 189, 248, 0.16)",
+              backgroundColor: "rgba(56, 189, 248, 0.14)",
             })
             .onClick(() => {
               try {
                 const em = JSON.parse(item.emitterJson) as EmitterSpec
                 const pcs = JSON.parse(item.piecesJson) as PieceSpec[]
-                const m = (MOOD_ORDER.includes(item.mood as MoodId) ? item.mood : "aether") as MoodId
                 galleryModal.hide()
-                engine.loadCustomPatch(m, em, pcs, item.title)
+                engine.loadCustomPatch(moodKey, em, pcs, item.title)
                 toast(`Загружено: ${item.title}`)
               } catch {
                 toast("Не удалось прочитать композицию")
@@ -923,8 +989,8 @@ export function attachStudioUI(
         paddingHorizontal: 10,
         borderRadius: 14,
         backgroundColor: "rgba(30, 41, 59, 0.65)",
-      }),
-    ),
+      })
+    }),
   ).style({
     maxHeight: 220,
     gap: 6,
@@ -981,6 +1047,9 @@ export function attachStudioUI(
   studioScene.widgets.append(galleryModal)
 
   const refresh = () => {
+    const chordName = soundEngine.getCurrentChordName()
+    concertChordText.text = `${chordName} · ${MOOD_THEMES[engine.mood].label} · ${engine.emitter.bpm} BPM`
+
     if (engine.concertMode) {
       topHud.hide()
       bottomHud.hide()
@@ -1008,16 +1077,16 @@ export function attachStudioUI(
     if (isHarmony) {
       const def = HARMONY_LEVELS[engine.levelIndex]
       levelTitleText.text = def.title
-      ringBadgeText.text = engine.getRingProgressText()
+      ringBadgeText.text = `${engine.getRingProgressText()} · ${chordName}`
       subtitleText.text = def.hint
     } else if (engine.activeTitle) {
-      sandboxHintText.text = `${engine.activeTitle} · Тап — сфера · Свайп — арпеджио`
+      sandboxHintText.text = `${engine.activeTitle} · ${chordName} · Свайп — арпеджио`
     }
 
-    moodBtnText.text = `Тембр: ${theme.label}`
+    moodBtnText.text = `Лад: ${theme.label}`
     moodBtnText.style({ color: theme.primaryHex })
     bpmText.text = `${engine.emitter.bpm} BPM`
-    gyroText.text = engine.gyroEnabled ? "Гиро: ВКЛ" : "Гиро"
+    gyroText.text = engine.gyroEnabled ? "Гиро*" : "Гиро"
     gyroText.style({ color: engine.gyroEnabled ? "#fde047" : "#cbd5e1" })
 
     const sel = engine.getSelectedPiece()
@@ -1035,7 +1104,7 @@ export function attachStudioUI(
     const def = HARMONY_LEVELS[lvlIdx]
     victoryHeadline.text = isFinal ? "СИМФОНИЯ ЗАВЕРШЕНА!" : "СОЗВЕЗДИЕ ПРОБУЖДЕНО"
     victoryBody.text = isFinal
-      ? "Все 6 гармонических созвездий открыты! Попробуй Свободный Синтез, AI Композитор и AR."
+      ? "Все 6 созвездий открыты! Попробуй Свободный Синтез, AI Vision и AR-комнату."
       : `Этап «${def.title}» зазвучал в полной гармонии.`
     victoryNextLabel.text = isFinal ? "Открыть Свободный Синтез →" : "Следующее созвездие →"
     victoryModal.show()
@@ -1050,6 +1119,14 @@ export function attachArUI(
   engine: AetherEngine,
   onExitAR: () => void,
 ): void {
+  const arSubtitle = UIText(
+    "1 палец — двигать · 2 пальца — масштаб · «AI комнаты» читает кадр!",
+  ).style({
+    color: "#e2e8f0",
+    fontSize: 11,
+    textAlign: "center",
+  })
+
   const arTop = UIWidget(
     UIColumn(
       UIText("AETHER AR · Живая скульптура в комнате").style({
@@ -1058,11 +1135,7 @@ export function attachArUI(
         fontWeight: 800,
         textAlign: "center",
       }),
-      UIText("1 палец — двигать по столу · 2 пальца — масштаб и поворот").style({
-        color: "#e2e8f0",
-        fontSize: 11,
-        textAlign: "center",
-      }),
+      arSubtitle,
     ).style({
       paddingVertical: 8,
       paddingHorizontal: 14,
@@ -1081,69 +1154,113 @@ export function attachArUI(
     colorScheme: "dark",
   })
 
+  let arVisionBusy = false
+
   const arBottom = UIWidget(
-    UIRow(
-      UIButton(UIText("На стол").style({ color: "#f8fafc", fontSize: 12, fontWeight: 700 }))
-        .style({
-          paddingVertical: 8,
-          paddingHorizontal: 12,
-          borderRadius: 99,
-          backgroundColor: "rgba(56, 189, 248, 0.25)",
-          borderWidth: 1,
-          borderColor: "rgba(56, 189, 248, 0.5)",
-        })
-        .onClick(() => {
-          soundEngine.playUiTick()
-          arScene.placeRoot()
-        }),
-      UIButton(UIText("Тембр").style({ color: "#fde047", fontSize: 12, fontWeight: 700 }))
-        .style({
-          paddingVertical: 8,
-          paddingHorizontal: 12,
-          borderRadius: 99,
-          backgroundColor: "rgba(250, 204, 21, 0.18)",
-          borderWidth: 1,
-          borderColor: "rgba(250, 204, 21, 0.45)",
-        })
-        .onClick(() => {
-          soundEngine.playUiTick()
-          const nextIdx = (MOOD_ORDER.indexOf(engine.mood) + 1) % MOOD_ORDER.length
-          engine.setMood(MOOD_ORDER[nextIdx], true)
-          toast(`Тембр: ${MOOD_THEMES[engine.mood].label}`)
-        }),
-      UIButton(UIText("Фото").style({ color: "#c084fc", fontSize: 12, fontWeight: 700 }))
-        .style({
-          paddingVertical: 8,
-          paddingHorizontal: 12,
-          borderRadius: 99,
-          backgroundColor: "rgba(168, 85, 247, 0.22)",
-          borderWidth: 1,
-          borderColor: "rgba(192, 132, 252, 0.45)",
-        })
-        .named("btn-ar-capture")
-        .onClick(() => {
-          void engine.captureAndShare()
-        }),
-      UIButton(UIText("← В 3D").style({ color: "#090e1f", fontSize: 12, fontWeight: 800 }))
-        .style({
-          paddingVertical: 8,
-          paddingHorizontal: 13,
-          borderRadius: 99,
-          backgroundColor: "#38bdf8",
-        })
-        .named("btn-exit-ar")
-        .onClick(() => {
-          soundEngine.playUiTick()
-          onExitAR()
-        }),
+    UIColumn(
+      UIRow(
+        UIButton(UIText("Волна").style({ color: "#fde047", fontSize: 11.5, fontWeight: 700 }))
+          .style({
+            paddingVertical: 7,
+            paddingHorizontal: 12,
+            borderRadius: 99,
+            backgroundColor: "rgba(250, 204, 21, 0.18)",
+            borderWidth: 1,
+            borderColor: "rgba(250, 204, 21, 0.45)",
+          })
+          .named("btn-ar-burst")
+          .onClick(() => {
+            engine.triggerArpeggioBurst()
+          }),
+        UIButton(UIText("AI комнаты").style({ color: "#e9d5ff", fontSize: 11.5, fontWeight: 800 }))
+          .style({
+            paddingVertical: 7,
+            paddingHorizontal: 12,
+            borderRadius: 99,
+            backgroundColor: "rgba(168, 85, 247, 0.28)",
+            borderWidth: 1,
+            borderColor: "rgba(192, 132, 252, 0.55)",
+          })
+          .named("btn-ar-vision")
+          .onClick(async () => {
+            if (arVisionBusy) return
+            arVisionBusy = true
+            soundEngine.playUiTick()
+            arSubtitle.text = "AI Vision читает твою комнату..."
+            try {
+              const frame = await arScene.captureFrame()
+              const res = await composeSculptureFromPhoto(frame, "Моя комната в AR")
+              engine.loadCustomPatch(res.mood, res.emitter, res.pieces, res.title)
+              arSubtitle.text = `${res.title} · ${res.poeticNote}`
+              toast(`Комната → ${res.title}`)
+            } catch {
+              arSubtitle.text = "1 палец — двигать · 2 пальца — масштаб и поворот"
+              toast("Не удалось считать кадр AR")
+            } finally {
+              arVisionBusy = false
+            }
+          }),
+        UIButton(UIText("Фото").style({ color: "#38bdf8", fontSize: 11.5, fontWeight: 700 }))
+          .style({
+            paddingVertical: 7,
+            paddingHorizontal: 12,
+            borderRadius: 99,
+            backgroundColor: "rgba(56, 189, 248, 0.18)",
+            borderWidth: 1,
+            borderColor: "rgba(56, 189, 248, 0.45)",
+          })
+          .named("btn-ar-capture")
+          .onClick(() => {
+            void engine.captureAndShare()
+          }),
+      ).style({ gap: 6, justifyContent: "center" }),
+      UIRow(
+        UIButton(UIText("На стол").style({ color: "#f8fafc", fontSize: 11.5, fontWeight: 700 }))
+          .style({
+            paddingVertical: 7,
+            paddingHorizontal: 12,
+            borderRadius: 99,
+            backgroundColor: "rgba(255, 255, 255, 0.12)",
+          })
+          .onClick(() => {
+            soundEngine.playUiTick()
+            arScene.placeRoot()
+          }),
+        UIButton(UIText("Тембр").style({ color: "#fde047", fontSize: 11.5, fontWeight: 700 }))
+          .style({
+            paddingVertical: 7,
+            paddingHorizontal: 12,
+            borderRadius: 99,
+            backgroundColor: "rgba(255, 255, 255, 0.12)",
+          })
+          .onClick(() => {
+            soundEngine.playUiTick()
+            const nextIdx = (MOOD_ORDER.indexOf(engine.mood) + 1) % MOOD_ORDER.length
+            engine.setMood(MOOD_ORDER[nextIdx], true)
+            toast(`Тембр: ${MOOD_THEMES[engine.mood].label}`)
+          }),
+        UIButton(UIText("← В 3D").style({ color: "#090e1f", fontSize: 11.5, fontWeight: 800 }))
+          .style({
+            paddingVertical: 7,
+            paddingHorizontal: 14,
+            borderRadius: 99,
+            backgroundColor: "#38bdf8",
+          })
+          .named("btn-exit-ar")
+          .onClick(() => {
+            soundEngine.playUiTick()
+            onExitAR()
+          }),
+      ).style({ gap: 6, justifyContent: "center" }),
     ).style({
       gap: 6,
-      justifyContent: "center",
       paddingVertical: 8,
-      paddingHorizontal: 10,
-      borderRadius: 99,
+      paddingHorizontal: 12,
+      borderRadius: 20,
       backgroundColor: "rgba(8, 13, 30, 0.84)",
       backdropBlur: 20,
+      borderWidth: 1,
+      borderColor: "rgba(148, 163, 184, 0.22)",
     }),
   ).style({
     bottom: "safe-bottom",
