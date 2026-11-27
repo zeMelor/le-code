@@ -30,6 +30,14 @@ export interface EmitterSpec {
   bpm: number
 }
 
+export interface GuideTarget {
+  pieceId: string
+  x: number
+  y: number
+  angle: number
+  size: number
+}
+
 export interface LevelDef {
   id: string
   index: number
@@ -39,6 +47,8 @@ export interface LevelDef {
   mood: MoodId
   emitter: EmitterSpec
   pieces: PieceSpec[]
+  /** Optional subtle translucent target silhouette (used for 5-second Level 1 onboarding) */
+  guideTarget?: GuideTarget
 }
 
 export interface PresetDef {
@@ -70,13 +80,13 @@ export const MOOD_THEMES: Record<MoodId, MoodTheme> = {
     id: "aether",
     label: "Эфир",
     subtitle: "Стекло · Лидийская",
-    skyHex: "#050814",
-    floorHex: "#090e1f",
+    skyHex: "#040714",
+    floorHex: "#081024",
     primaryHex: "#38bdf8",
     secondaryHex: "#a855f7",
     accentHex: "#fbbf24",
     ringHex: "#fde047",
-    sphereEmissive: [1.8, 3.2, 4.8],
+    sphereEmissive: [1.6, 3.0, 4.6],
     // C Lydian shimmer across 2 octaves
     scaleSemitones: [-12, -8, -5, -1, 0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 19],
   },
@@ -84,13 +94,13 @@ export const MOOD_THEMES: Record<MoodId, MoodTheme> = {
     id: "neon",
     label: "Неон",
     subtitle: "Синт · Дорийская",
-    skyHex: "#090414",
-    floorHex: "#120724",
+    skyHex: "#080314",
+    floorHex: "#120726",
     primaryHex: "#f43f5e",
     secondaryHex: "#22d3ee",
     accentHex: "#a3e635",
     ringHex: "#38bdf8",
-    sphereEmissive: [4.6, 1.4, 3.4],
+    sphereEmissive: [4.4, 1.3, 3.2],
     // D Dorian / Minor 9th synthwave intervals
     scaleSemitones: [-10, -7, -3, 0, 2, 3, 5, 7, 10, 12, 14, 15, 17, 19, 22],
   },
@@ -98,13 +108,13 @@ export const MOOD_THEMES: Record<MoodId, MoodTheme> = {
     id: "zen",
     label: "Дзен",
     subtitle: "Калимба · Пентатоника",
-    skyHex: "#081210",
-    floorHex: "#0d1c19",
+    skyHex: "#06110e",
+    floorHex: "#0c1e1a",
     primaryHex: "#34d399",
     secondaryHex: "#fb923c",
     accentHex: "#f472b6",
     ringHex: "#fcd34d",
-    sphereEmissive: [3.8, 2.8, 1.5],
+    sphereEmissive: [3.6, 2.7, 1.4],
     // Warm Major Pentatonic across 2 octaves
     scaleSemitones: [-12, -9, -7, -5, -3, 0, 2, 4, 7, 9, 12, 14, 16, 19, 21],
   },

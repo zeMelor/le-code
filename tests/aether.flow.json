@@ -42,6 +42,18 @@
       }
     },
     {
+      "tap": "btn-ai",
+      "expect": {
+        "text": "AI Композитор Эфира"
+      }
+    },
+    {
+      "tap": "ai-chip-0",
+      "expect": {
+        "notText": "AI Композитор Эфира"
+      }
+    },
+    {
       "tap": "btn-concert",
       "expect": {
         "node": "btn-exit-concert"
