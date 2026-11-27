@@ -1,0 +1,85 @@
+{
+  "name": "aether-core-flow",
+  "steps": [
+    {
+      "expect": {
+        "text": "I · Первая искра",
+        "log": "AETHER:level=spark"
+      }
+    },
+    {
+      "frames": 45
+    },
+    {
+      "tap": "btn-bpm",
+      "expect": {
+        "text": "104 BPM"
+      }
+    },
+    {
+      "tap": "mode-sandbox",
+      "expect": {
+        "text": "Орион",
+        "log": "AETHER:preset=orion-cascade"
+      }
+    },
+    {
+      "tap": "add-prism",
+      "expect": {
+        "node": "rot-right"
+      }
+    },
+    {
+      "tap": "rot-right",
+      "expect": {
+        "text": "-5°"
+      }
+    },
+    {
+      "tap": "btn-mood",
+      "expect": {
+        "text": "Тембр: Неон"
+      }
+    },
+    {
+      "tap": "btn-concert",
+      "expect": {
+        "node": "btn-exit-concert"
+      }
+    },
+    {
+      "tap": "btn-exit-concert",
+      "expect": {
+        "node": "btn-gallery"
+      }
+    },
+    {
+      "tap": "btn-gallery",
+      "expect": {
+        "text": "Галерея Эфира"
+      }
+    },
+    {
+      "type": "input-title",
+      "text": "Звёздный Вальс"
+    },
+    {
+      "tap": "btn-publish",
+      "expect": {
+        "text": "Звёздный Вальс"
+      }
+    },
+    {
+      "tap": "btn-close-gallery",
+      "expect": {
+        "notText": "Галерея Эфира"
+      }
+    },
+    {
+      "tap": "mode-harmony",
+      "expect": {
+        "text": "I · Первая искра"
+      }
+    }
+  ]
+}

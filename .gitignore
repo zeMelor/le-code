@@ -31,3 +31,7 @@ build/
 # IDEs
 .vscode/
 .idea/
+
+# LeCodes per-checkout state (generated types + sync cursor) — not source
+.lecodes/
+tests/.artifacts/

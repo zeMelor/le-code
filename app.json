@@ -1,0 +1,11 @@
+{
+  "name": "AETHER",
+  "version": "1.0.0",
+  "iconBackground": "#050814",
+  "splash": {
+    "background": "#050814"
+  },
+  "plugins": {
+    "ar": "*"
+  }
+}
