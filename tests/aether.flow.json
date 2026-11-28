@@ -61,6 +61,31 @@
       }
     },
     {
+      "tap": "preset-4",
+      "expect": {
+        "text": "Вечный цикл",
+        "log": "AETHER:preset=perpetual-portal"
+      }
+    },
+    {
+      "tap": "add-portal",
+      "expect": {
+        "text": "Портал"
+      }
+    },
+    {
+      "tap": "btn-conductor",
+      "expect": {
+        "text": "Кисть*"
+      }
+    },
+    {
+      "tap": "btn-conductor",
+      "expect": {
+        "text": "Кисть"
+      }
+    },
+    {
       "tap": "btn-ai",
       "expect": {
         "text": "AI Композитор Эфира",

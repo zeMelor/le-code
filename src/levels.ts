@@ -205,4 +205,19 @@ export const SANDBOX_PRESETS: PresetDef[] = [
       { id: "bm2", kind: "bumper", x: 1.05, y: -2.35, angle: 0, size: 1.0 },
     ],
   },
+  {
+    id: "perpetual-portal",
+    title: "Вечный цикл",
+    author: "Aether Quantum",
+    mood: "aether",
+    emitter: { x: -1.7, y: 3.65, angle: -90, speed: 3.1, bpm: 88 },
+    pieces: [
+      { id: "pr1", kind: "prism", x: -1.7, y: 1.45, angle: -32, size: 1.15 },
+      { id: "rg1", kind: "ring", x: 0.45, y: 1.25, angle: 0, size: 1.0 },
+      { id: "pr2", kind: "prism", x: 1.95, y: -0.55, angle: 34, size: 1.15 },
+      { id: "ptA", kind: "portal", x: 0.25, y: -2.65, angle: 0, size: 1.0, pairId: "ptB", portalRole: "in" },
+      { id: "ptB", kind: "portal", x: -1.7, y: 2.95, angle: -90, size: 1.0, pairId: "ptA", portalRole: "out" },
+      { id: "bm1", kind: "bumper", x: -1.25, y: -2.15, angle: 0, size: 1.0 },
+    ],
+  },
 ]

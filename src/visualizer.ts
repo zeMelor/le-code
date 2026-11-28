@@ -22,6 +22,7 @@ export class ResonatorCanvas {
   private mood: MoodId = "aether"
   private chordIndex = 0
   private chordWave = 0
+  private overdrive = 0
   private accum = 0
   private pulsePhase = 0
   private energy = 0.24
@@ -64,6 +65,14 @@ export class ResonatorCanvas {
     this.chordWave = 1.0
     this.energy = Math.min(1, this.energy + 0.35)
     this.dirty = true
+  }
+
+  setOverdrive(level: number): void {
+    const clamped = Math.max(0, Math.min(1, level))
+    if (Math.abs(clamped - this.overdrive) > 0.03) {
+      this.overdrive = clamped
+      this.dirty = true
+    }
   }
 
   addImpact(worldX: number, worldY: number, normPitch: number, colorHex?: string): void {
@@ -169,6 +178,17 @@ export class ResonatorCanvas {
     c.globalAlpha = 0.14 + this.energy * 0.14
     c.fillStyle = aura2
     c.fillRect(0, 0, S, S)
+
+    // Supernova Overdrive golden aurora crown when high-combo resonance triggers!
+    if (this.overdrive > 0.02) {
+      const superGlow = c.createRadialGradient(half, half, 20, half, half, 255)
+      superGlow.addColorStop(0, "#fde047")
+      superGlow.addColorStop(0.55, theme.accentHex)
+      superGlow.addColorStop(1, "rgba(0,0,0,0)")
+      c.globalAlpha = this.overdrive * 0.28
+      c.fillStyle = superGlow
+      c.fillRect(0, 0, S, S)
+    }
 
     // Expanding harmonic chord breath wave
     if (this.chordWave > 0.02) {

@@ -65,6 +65,19 @@ interface ConstellationBeam {
   active: boolean
 }
 
+interface LightBridgeActor {
+  id: string
+  x: number
+  y: number
+  angle: number
+  halfLen: number
+  age: number
+  duration: number
+  pulse: number
+  root: Node
+  mainMesh: Mesh
+}
+
 interface FloatingShard {
   mesh: Mesh
   basePos: [number, number, number]
@@ -104,6 +117,7 @@ export class AetherEngine {
   solvedLevels = new Set<number>()
   paused = false
   concertMode = false
+  conductorMode = false
   gyroEnabled = false
   inAR = false
 
@@ -113,6 +127,8 @@ export class AetherEngine {
   levelSolved = false
   totalImpacts = 0
   activeTitle = ""
+  resonanceCharge = 0
+  overdriveTimer = 0
 
   private callbacks: EngineCallbacks = {}
   private activeScene: Scene | null = null
@@ -147,6 +163,9 @@ export class AetherEngine {
   private beamCursor = 0
   private comboSphereMats: Material[] = []
   private astrolabeRings: Mesh[] = []
+  private lightBridges: LightBridgeActor[] = []
+  private nextBridgeSeq = 1
+  private lastOverdriveBloom = -1
 
   private flashLights: Light[] = []
   private flashTimers = [0, 0]
@@ -432,6 +451,7 @@ export class AetherEngine {
     }
 
     this.clearSpheres()
+    this.clearLightBridges()
     this.pieceVisuals.clear()
     this.previewDots = []
     this.burstPool = []
@@ -905,6 +925,21 @@ export class AetherEngine {
             sx = p.x + vx * 0.05
             sy = p.y + vy * 0.05
           }
+        } else if (p.kind === "portal" && p.pairId) {
+          const rp = 0.48 * size
+          if ((sx - p.x) ** 2 + (sy - p.y) ** 2 < rp * rp) {
+            const partner = this.pieces.find((item) => item.id === p.pairId)
+            if (partner) {
+              cd.set(p.id, 0.48)
+              cd.set(partner.id, 0.48)
+              const spd = Math.max(4.5, Math.min(8.8, Math.hypot(vx, vy) * 1.04))
+              const outRad = partner.angle * DEG2RAD
+              vx = Math.cos(outRad) * spd
+              vy = Math.sin(outRad) * spd
+              sx = partner.x + Math.cos(outRad) * 0.46
+              sy = partner.y + Math.sin(outRad) * 0.46
+            }
+          }
         } else if (p.kind === "ring") {
           const rr = 0.58 * size
           if ((sx - p.x) ** 2 + (sy - p.y) ** 2 < rr * rr) {
@@ -988,6 +1023,7 @@ export class AetherEngine {
     const safeIdx = Math.max(0, Math.min(HARMONY_LEVELS.length - 1, idx))
     const def = HARMONY_LEVELS[safeIdx]
     this.mode = "harmony"
+    this.conductorMode = false
     this.levelIndex = safeIdx
     this.levelSolved = false
     this.selectedPieceId = null
@@ -1040,10 +1076,91 @@ export class AetherEngine {
     this.guideTarget = null
     this.pieces = []
     this.clearSpheres()
+    this.clearLightBridges()
     this.rebuildAllPieces()
     this.rebuildGuideVisual()
     this.updatePreviewDots()
     this.callbacks.onStateChange?.()
+  }
+
+  toggleConductor(): boolean {
+    if (this.mode !== "sandbox") {
+      this.conductorMode = false
+      return false
+    }
+    this.conductorMode = !this.conductorMode
+    if (this.conductorMode) {
+      this.selectedPieceId = null
+      this.refreshSelectionRings()
+      toast("Режим Дирижёра: рисуй пальцем световые мосты!")
+    }
+    this.callbacks.onStateChange?.()
+    return this.conductorMode
+  }
+
+  private clearLightBridges(): void {
+    for (const lb of this.lightBridges) {
+      lb.root.destroy()
+    }
+    this.lightBridges = []
+  }
+
+  spawnLightBridge(x1: number, y1: number, x2: number, y2: number): void {
+    if (!this.worldRoot) return
+    const dx = x2 - x1
+    const dy = y2 - y1
+    const rawLen = Math.hypot(dx, dy)
+    if (rawLen < 0.42) return
+
+    if (this.lightBridges.length >= 4) {
+      const oldest = this.lightBridges.shift()
+      oldest?.root.destroy()
+    }
+
+    const clampedHalf = Math.max(0.42, Math.min(1.42, rawLen * 0.5))
+    const mx = Math.max(-2.6, Math.min(2.6, (x1 + x2) * 0.5))
+    const my = Math.max(-3.6, Math.min(3.5, (y1 + y2) * 0.5))
+    const angle = Math.atan2(dy, dx) * RAD2DEG
+
+    const root = new Node()
+    root.position = [mx, my, 0]
+    root.eulerAngles = [0, 0, angle]
+
+    const bridgeMat = Material.lit({
+      color: "#e0f2fe",
+      roughness: 0.06,
+      metallic: 0.4,
+      emissive: [2.4, 3.3, 4.4],
+    })
+    const tipMat = Material.lit({
+      color: "#fef08a",
+      roughness: 0.06,
+      emissive: [3.6, 2.8, 0.7],
+    })
+
+    const geo = createCrystalPrismGeometry(clampedHalf * 0.92, 0.085, 0.14)
+    const mainMesh = Mesh.from(geo, { material: bridgeMat })
+    const tipL = Mesh.sphere({ radius: 0.09, position: [-clampedHalf, 0, 0], material: tipMat })
+    const tipR = Mesh.sphere({ radius: 0.09, position: [clampedHalf, 0, 0], material: tipMat })
+    root.add(mainMesh, tipL, tipR)
+    this.worldRoot.add(root)
+
+    this.nextBridgeSeq++
+    this.lightBridges.push({
+      id: `lb-${this.nextBridgeSeq}`,
+      x: mx,
+      y: my,
+      angle,
+      halfLen: clampedHalf,
+      age: 0,
+      duration: 4.8,
+      pulse: 1.0,
+      root,
+      mainMesh,
+    })
+
+    const np = soundEngine.playImpact("prism", [mx, my, 0], 6.4, undefined, this.inAR, this.getArWorldPos(mx, my))
+    this.triggerVisualImpact(mx, my, np, "#7dd3fc", "primary")
   }
 
   resetCurrent(): void {
@@ -1137,6 +1254,46 @@ export class AetherEngine {
 
   addPiece(kind: PieceKind): PieceSpec {
     this.nextPieceSeq++
+    if (kind === "portal") {
+      const idA = `u${this.nextPieceSeq}a`
+      const idB = `u${this.nextPieceSeq}b`
+      const jitter = ((this.nextPieceSeq % 3) - 1) * 0.35
+      const gateA: PieceSpec = {
+        id: idA,
+        kind: "portal",
+        x: -1.2 + jitter,
+        y: -1.55,
+        angle: 0,
+        size: 1.0,
+        locked: false,
+        pairId: idB,
+        portalRole: "in",
+      }
+      const gateB: PieceSpec = {
+        id: idB,
+        kind: "portal",
+        x: 1.2 - jitter,
+        y: 1.85,
+        angle: -110,
+        size: 1.0,
+        locked: false,
+        pairId: idA,
+        portalRole: "out",
+      }
+      this.pieces.push(gateA, gateB)
+      this.selectedPieceId = idA
+      if (this.worldRoot) {
+        this.pieceVisuals.set(gateA.id, this.createPieceVisual(gateA))
+        this.pieceVisuals.set(gateB.id, this.createPieceVisual(gateB))
+        this.refreshSelectionRings()
+        this.updatePreviewDots()
+      }
+      soundEngine.playImpact("portal", [gateA.x, gateA.y, 0], 6.8, undefined, this.inAR)
+      this.spawnConstellationBeam(gateA.x, gateA.y, gateB.x, gateB.y, "accent", 1.3)
+      this.callbacks.onStateChange?.()
+      return gateA
+    }
+
     const id = `u${this.nextPieceSeq}`
     const jitterX = ((this.nextPieceSeq % 5) - 2) * 0.42
     const jitterY = ((this.nextPieceSeq % 3) - 1) * 0.55
@@ -1196,12 +1353,16 @@ export class AetherEngine {
   deleteSelected(): void {
     const p = this.getSelectedPiece()
     if (!p || p.locked) return
-    const vis = this.pieceVisuals.get(p.id)
-    if (vis) {
-      vis.root.destroy()
-      this.pieceVisuals.delete(p.id)
+    const idsToDelete = new Set<string>([p.id])
+    if (p.pairId) idsToDelete.add(p.pairId)
+    for (const delId of idsToDelete) {
+      const vis = this.pieceVisuals.get(delId)
+      if (vis) {
+        vis.root.destroy()
+        this.pieceVisuals.delete(delId)
+      }
     }
-    this.pieces = this.pieces.filter((item) => item.id !== p.id)
+    this.pieces = this.pieces.filter((item) => !idsToDelete.has(item.id))
     this.selectedPieceId = null
     this.updatePreviewDots()
     soundEngine.playUiTick()
@@ -1210,6 +1371,7 @@ export class AetherEngine {
 
   private syncSceneState(): void {
     this.clearSpheres()
+    this.clearLightBridges()
     this.spawnTimer = 0.14
     if (this.emitterNode) {
       this.emitterNode.position = [this.emitter.x, this.emitter.y, 0]
@@ -1401,6 +1563,44 @@ export class AetherEngine {
       })
       const halo = Mesh.from(getCachedTorus(0.48 * size, 0.026, 32, 10), { material: glowMat })
       root.add(mainMesh, halo)
+    } else if (spec.kind === "portal") {
+      // Sculpted Quantum Wormhole Gate (Cyan Gate A <-> Golden Gate B with exit chevron!)
+      const isIn = spec.portalRole !== "out"
+      const outerColor = isIn ? "#22d3ee" : "#f59e0b"
+      const outerEmissive: [number, number, number] = isIn ? [0.6, 2.5, 3.6] : [3.4, 2.2, 0.45]
+      const innerEmissive: [number, number, number] = isIn ? [1.2, 3.1, 4.2] : [4.1, 3.0, 0.9]
+      const gateOuterMat = Material.lit({
+        color: outerColor,
+        roughness: 0.1,
+        metallic: 0.82,
+        emissive: outerEmissive,
+      })
+      const gateInnerMat = Material.lit({
+        color: "#ffffff",
+        roughness: 0.08,
+        metallic: 0.7,
+        emissive: innerEmissive,
+      })
+      const voidMat = Material.lit({
+        color: "#050714",
+        roughness: 0.05,
+        metallic: 0.95,
+        emissive: isIn ? [0.1, 0.45, 0.75] : [0.65, 0.35, 0.08],
+      })
+      mainMesh = Mesh.from(getCachedTorus(0.45 * size, 0.036, 36, 10), {
+        material: gateOuterMat,
+        castShadows: true,
+      })
+      orbitalA = Mesh.from(getCachedTorus(0.29 * size, 0.022, 28, 8), {
+        material: gateInnerMat,
+      })
+      const coreVoid = Mesh.sphere({ radius: 0.15 * size, material: voidMat })
+      const exitTip = Mesh.from(getCachedOctahedron(), {
+        position: [0.55 * size, 0, 0.04],
+        scale: [0.34 * size, 0.16 * size, 0.16 * size],
+        material: gateInnerMat,
+      })
+      root.add(mainMesh, orbitalA, coreVoid, exitTip)
     } else {
       // Harmonic Ring: glowing golden star core + 12 beveled crystal crown segments
       mainMesh = Mesh.sphere({
@@ -1472,7 +1672,7 @@ export class AetherEngine {
     root.add(selectionRing)
 
     // Direct on-canvas golden rotate handle orb for rotatable pieces
-    if (!spec.locked && (spec.kind === "prism" || spec.kind === "splitter")) {
+    if (!spec.locked && (spec.kind === "prism" || spec.kind === "splitter" || spec.kind === "portal")) {
       const handleOffset = spec.kind === "prism" ? 0.82 * size + 0.34 : 0.68 * size
       const handleMat = Material.lit({
         color: "#fde047",
@@ -1691,6 +1891,18 @@ export class AetherEngine {
     beam.mesh.visible = true
   }
 
+  private addResonance(amount: number): void {
+    if (this.overdriveTimer > 0) return
+    this.resonanceCharge = Math.min(1, this.resonanceCharge + amount)
+    if (this.resonanceCharge >= 1) {
+      this.resonanceCharge = 0
+      this.overdriveTimer = 6.5
+      device.vibrate("success")
+      this.triggerVisualImpact(0, -0.15, 0.95, "#fde047", "ring")
+      this.callbacks.onStateChange?.()
+    }
+  }
+
   private onSphereChainHit(
     sp: SphereActor,
     hitX: number,
@@ -1701,6 +1913,7 @@ export class AetherEngine {
     sp.lastHitX = hitX
     sp.lastHitY = hitY
     sp.bounces++
+    this.addResonance(sp.bounces >= 2 ? 0.13 : 0.065)
     const tier = Math.min(this.comboSphereMats.length - 1, sp.bounces)
     if (this.comboSphereMats[tier]) {
       sp.node.material = this.comboSphereMats[tier]
@@ -1791,16 +2004,65 @@ export class AetherEngine {
     }
 
     // Animate Recessed 3D Sacred Astrolabe cleanly in front of the z=-1.46 sanctuary backplate (zero clipping!)
-    if (this.astrolabeRings.length === 3) {
-      const beatLift = 1 + this.beatPulse * 0.025 + (this.victoryOrbitTimer > 0 ? 0.04 : 0)
-      this.astrolabeRings[0].eulerAngles = [5 + Math.sin(this.timeAccum * 0.5) * 4, Math.cos(this.timeAccum * 0.4) * 5, this.timeAccum * 14]
-      this.astrolabeRings[0].scale = beatLift
-      this.astrolabeRings[1].eulerAngles = [-4 + Math.cos(this.timeAccum * 0.35) * 4, Math.sin(this.timeAccum * 0.3) * 4, -this.timeAccum * 9]
-      this.astrolabeRings[1].scale = 1 + this.beatPulse * 0.015
-      this.astrolabeRings[2].eulerAngles = [3 * Math.sin(this.timeAccum * 0.25), -3 * Math.cos(this.timeAccum * 0.2), this.timeAccum * 5]
+    const wasOverdrive = this.overdriveTimer > 0
+    if (this.overdriveTimer > 0) {
+      this.overdriveTimer = Math.max(0, this.overdriveTimer - dt)
+      if (this.overdriveTimer === 0 && wasOverdrive) {
+        this.callbacks.onStateChange?.()
+      }
+    } else if (this.resonanceCharge > 0) {
+      this.resonanceCharge = Math.max(0, this.resonanceCharge - dt * 0.055)
+    }
+    const odRatio = Math.min(1, this.overdriveTimer / 1.5)
+    if (!this.inAR) {
+      this.resonator.setOverdrive(odRatio)
+      const targetBloom = Number((0.46 + odRatio * 0.12).toFixed(2))
+      if (targetBloom !== this.lastOverdriveBloom && this.activeScene) {
+        this.lastOverdriveBloom = targetBloom
+        this.activeScene.postProcessing.apply({ bloom: { intensity: targetBloom } })
+      }
     }
 
-    // Animate contraption pulses, astrolabe tori, ring satellites & diamond splitters
+    if (this.astrolabeRings.length === 3) {
+      const spinMult = 1 + odRatio * 1.4
+      const beatLift = 1 + this.beatPulse * 0.025 + (this.victoryOrbitTimer > 0 ? 0.04 : 0) + odRatio * 0.035
+      this.astrolabeRings[0].eulerAngles = [
+        5 + Math.sin(this.timeAccum * 0.5) * 4,
+        Math.cos(this.timeAccum * 0.4) * 5,
+        this.timeAccum * 14 * spinMult,
+      ]
+      this.astrolabeRings[0].scale = beatLift
+      this.astrolabeRings[1].eulerAngles = [
+        -4 + Math.cos(this.timeAccum * 0.35) * 4,
+        Math.sin(this.timeAccum * 0.3) * 4,
+        -this.timeAccum * 9 * spinMult,
+      ]
+      this.astrolabeRings[1].scale = 1 + this.beatPulse * 0.015 + odRatio * 0.02
+      this.astrolabeRings[2].eulerAngles = [
+        3 * Math.sin(this.timeAccum * 0.25),
+        -3 * Math.cos(this.timeAccum * 0.2),
+        this.timeAccum * 5 * spinMult,
+      ]
+    }
+
+    // Animate Conductor Light Bridges (shimmer & dissolve cleanly after 4.8s)
+    for (let i = this.lightBridges.length - 1; i >= 0; i--) {
+      const lb = this.lightBridges[i]
+      lb.age += dt
+      if (lb.pulse > 0.01) lb.pulse = Math.max(0, lb.pulse - dt * 4.5)
+      if (lb.age >= lb.duration) {
+        this.triggerVisualImpact(lb.x, lb.y, 0.7, "#7dd3fc", "primary")
+        lb.root.destroy()
+        this.lightBridges.splice(i, 1)
+      } else {
+        const remain = lb.duration - lb.age
+        const fade = remain < 0.85 ? Math.max(0.08, remain / 0.85) : 1
+        const pulseScale = 1 + lb.pulse * 0.24
+        lb.mainMesh.scale = [1, fade * pulseScale, fade * pulseScale]
+      }
+    }
+
+    // Animate contraption pulses, astrolabe tori, portals, ring satellites & diamond splitters
     for (const vis of this.pieceVisuals.values()) {
       if (vis.pulse > 0.005) {
         vis.pulse = Math.max(0, vis.pulse - dt * 4.2)
@@ -1812,6 +2074,9 @@ export class AetherEngine {
       if (vis.orbitalA && vis.orbitalB) {
         vis.orbitalA.eulerAngles = [58, this.timeAccum * 95, this.timeAccum * 40]
         vis.orbitalB.eulerAngles = [-54, -this.timeAccum * 75, this.timeAccum * 110]
+      } else if (vis.orbitalA && vis.spec.kind === "portal") {
+        const dir = vis.spec.portalRole === "out" ? -1 : 1
+        vis.orbitalA.eulerAngles = [22 * Math.sin(this.timeAccum * 1.8), 22 * Math.cos(this.timeAccum * 1.5), this.timeAccum * 145 * dir]
       }
       if (vis.ringSatellite) {
         const target = vis.spec.targetHits ?? 4
@@ -2052,6 +2317,35 @@ export class AetherEngine {
             this.onSphereChainHit(sp, p.x, p.y, "accent")
             this.totalImpacts++
           }
+        } else if (p.kind === "portal" && p.pairId) {
+          const rp = 0.48 * size
+          const dx = sx - p.x
+          const dy = sy - p.y
+          if (dx * dx + dy * dy < rp * rp) {
+            const partnerVis = this.pieceVisuals.get(p.pairId)
+            if (partnerVis) {
+              const partner = partnerVis.spec
+              sp.hitCooldowns.set(p.id, 0.5)
+              sp.hitCooldowns.set(partner.id, 0.5)
+              vis.pulse = 1.35
+              partnerVis.pulse = 1.35
+              const spd = Math.max(4.6, Math.min(9.0, Math.hypot(vx, vy) * 1.06))
+              const outRad = partner.angle * DEG2RAD
+              vx = Math.cos(outRad) * spd
+              vy = Math.sin(outRad) * spd
+              sx = partner.x + Math.cos(outRad) * 0.46
+              sy = partner.y + Math.sin(outRad) * 0.46
+              const np = soundEngine.playImpact("portal", [partner.x, partner.y, 0], spd, p.noteIndex, this.inAR, this.getArWorldPos(partner.x, partner.y))
+              this.triggerVisualImpact(p.x, p.y, np, "#22d3ee", "primary")
+              this.triggerVisualImpact(partner.x, partner.y, np, "#f59e0b", "accent")
+              this.spawnConstellationBeam(p.x, p.y, partner.x, partner.y, "ring", 1.15)
+              sp.lastHitX = partner.x
+              sp.lastHitY = partner.y
+              sp.bounces++
+              this.addResonance(0.14)
+              this.totalImpacts++
+            }
+          }
         } else if (p.kind === "ring") {
           const rr = 0.58 * size
           const dx = sx - p.x
@@ -2067,6 +2361,53 @@ export class AetherEngine {
             this.totalImpacts++
             this.checkHarmonyCompletion()
           }
+        }
+      }
+
+      // Conductor Mode: collide spheres crisply with user-drawn ephemeral Light Bridges!
+      for (const lb of this.lightBridges) {
+        if (sp.hitCooldowns.has(lb.id)) continue
+        const hx = lb.halfLen
+        const hy = 0.09
+        const rad = lb.angle * DEG2RAD
+        const cos = Math.cos(-rad)
+        const sin = Math.sin(-rad)
+        const relX = sx - lb.x
+        const relY = sy - lb.y
+        const lx = relX * cos - relY * sin
+        const ly = relX * sin + relY * cos
+        const cx = Math.max(-hx, Math.min(hx, lx))
+        const cy = Math.max(-hy, Math.min(hy, ly))
+        const dx = lx - cx
+        const dy = ly - cy
+        const dSq = dx * dx + dy * dy
+        if (dSq < SPHERE_RADIUS * SPHERE_RADIUS) {
+          const dist = Math.sqrt(dSq)
+          const lnx = dist > 0.0001 ? dx / dist : 0
+          const lny = dist > 0.0001 ? dy / dist : 1
+          const cw = Math.cos(rad)
+          const sw = Math.sin(rad)
+          const wnx = lnx * cw - lny * sw
+          const wny = lnx * sw + lny * cw
+          sx += wnx * (SPHERE_RADIUS - dist + 0.02)
+          sy += wny * (SPHERE_RADIUS - dist + 0.02)
+          const vn = vx * wnx + vy * wny
+          if (vn < 0) {
+            vx = (vx - 2 * vn * wnx) * 1.02
+            vy = (vy - 2 * vn * wny) * 1.02
+            const spd = Math.hypot(vx, vy)
+            if (spd < 3.9) {
+              vx *= 3.9 / Math.max(0.1, spd)
+              vy *= 3.9 / Math.max(0.1, spd)
+            }
+          }
+          sp.hitCooldowns.set(lb.id, 0.09)
+          lb.pulse = 1.15
+          const np = soundEngine.playImpact("prism", [sx, sy, 0], Math.hypot(vx, vy), undefined, this.inAR, this.getArWorldPos(sx, sy))
+          this.triggerVisualImpact(sx, sy, np, "#7dd3fc", "primary")
+          this.onSphereChainHit(sp, sx, sy, "primary")
+          this.addResonance(0.12)
+          this.totalImpacts++
         }
       }
 
@@ -2384,6 +2725,8 @@ export class AetherEngine {
             this.spawnSphere(cx, cy, 0, -1.2, 0)
             const np = soundEngine.playImpact("prism", [cx, cy, 0], 5.5)
             this.triggerVisualImpact(cx, cy, np, MOOD_THEMES[this.mood].primaryHex, "primary")
+          } else if (this.conductorMode && movedDist > 26) {
+            this.spawnLightBridge(wx, wy, endWx, endWy)
           } else if (movedDist > 42 && speedPx > 340) {
             const sdx = endWx - wx
             const sdy = endWy - wy

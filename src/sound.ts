@@ -255,6 +255,7 @@ class AetherSoundEngine {
     if (kind === "bumper") semitones += 7
     if (kind === "splitter") semitones += 12
     if (kind === "ring") semitones += 12
+    if (kind === "portal") semitones += 5
 
     const pitch = Math.pow(2, semitones / 12)
     const velGain = Math.max(0.36, Math.min(0.96, speed / 8.5))
@@ -273,7 +274,7 @@ class AetherSoundEngine {
     }
 
     if (kind === "bumper") device.vibrate("rigid")
-    else if (kind === "ring") device.vibrate("medium")
+    else if (kind === "ring" || kind === "portal") device.vibrate("medium")
     else if (kind === "splitter") device.vibrate("selection")
     else if (kind === "well") device.vibrate("soft")
     else device.vibrate("tick")
@@ -320,7 +321,7 @@ class AetherSoundEngine {
         })
       }
     }
-    if ((kind === "bumper" || kind === "ring") && this.bass) {
+    if ((kind === "bumper" || kind === "ring" || kind === "portal") && this.bass) {
       audio.play(this.bass, {
         pitch: Math.pow(2, chordRoot / 12),
         volume: velGain * 0.42,
@@ -359,7 +360,7 @@ class AetherSoundEngine {
         maxDistance: 7.0,
       })
     }
-    if ((kind === "bumper" || kind === "ring") && this.bass) {
+    if ((kind === "bumper" || kind === "ring" || kind === "portal") && this.bass) {
       audio.playAt(this.bass, worldPos, {
         pitch: Math.pow(2, chordRoot / 12),
         volume: velGain * 0.44,

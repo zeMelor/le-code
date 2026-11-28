@@ -1,6 +1,6 @@
 export type MoodId = "aether" | "neon" | "zen" | "solar"
 
-export type PieceKind = "prism" | "bumper" | "well" | "splitter" | "ring" | "wall"
+export type PieceKind = "prism" | "bumper" | "well" | "splitter" | "ring" | "wall" | "portal"
 
 export type GameMode = "harmony" | "sandbox"
 
@@ -19,6 +19,10 @@ export interface PieceSpec {
   locked?: boolean
   /** For 'ring': how many sphere passes needed to awaken */
   targetHits?: number
+  /** For 'portal': linked partner portal id */
+  pairId?: string
+  /** For 'portal': visual polarity ("in" = cyan gate, "out" = golden gate; works both ways!) */
+  portalRole?: "in" | "out"
 }
 
 export interface EmitterSpec {

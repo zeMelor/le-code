@@ -18,6 +18,7 @@ const PIECE_LABELS: Record<PieceKind, string> = {
   splitter: "Сплиттер",
   ring: "Кольцо",
   wall: "Монолит",
+  portal: "Портал",
 }
 
 const MOOD_ORDER: MoodId[] = ["aether", "neon", "zen", "solar"]
@@ -261,10 +262,10 @@ export function attachStudioUI(
 
   // --- Sandbox Presets Sub-bar ---
   const makePresetBtn = (idx: number, label: string) =>
-    UIButton(UIText(label).style({ color: "#e2e8f0", fontSize: 11, fontWeight: 600 }))
+    UIButton(UIText(label).style({ color: "#e2e8f0", fontSize: 10, fontWeight: 600 }))
       .style({
-        paddingVertical: 5,
-        paddingHorizontal: 8,
+        paddingVertical: 4,
+        paddingHorizontal: 6,
         borderRadius: 99,
         backgroundColor: "rgba(56, 189, 248, 0.14)",
         borderWidth: 1,
@@ -277,10 +278,10 @@ export function attachStudioUI(
         engine.loadPreset(idx)
       })
 
-  const clearBtn = UIButton(UIText("Очистить").style({ color: "#fca5a5", fontSize: 11, fontWeight: 600 }))
+  const clearBtn = UIButton(UIText("Сброс").style({ color: "#fca5a5", fontSize: 10, fontWeight: 600 }))
     .style({
-      paddingVertical: 5,
-      paddingHorizontal: 8,
+      paddingVertical: 4,
+      paddingHorizontal: 6,
       borderRadius: 99,
       backgroundColor: "rgba(244, 63, 94, 0.14)",
       borderWidth: 1,
@@ -307,16 +308,17 @@ export function attachStudioUI(
       makePresetBtn(1, "Кибер"),
       makePresetBtn(2, "Киото"),
       makePresetBtn(3, "Солярис"),
+      makePresetBtn(4, "Вечный"),
       clearBtn,
-    ).style({ gap: 5, justifyContent: "center", flexWrap: "wrap" }),
+    ).style({ gap: 4, justifyContent: "center", flexWrap: "wrap" }),
     sandboxHintText,
   ).style({
     display: "none",
     gap: 5,
     paddingVertical: 8,
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     borderRadius: 16,
-    backgroundColor: "rgba(8, 13, 30, 0.76)",
+    backgroundColor: "rgba(7, 11, 26, 0.58)",
     backdropBlur: 18,
     borderWidth: 1,
     borderColor: "rgba(148, 163, 184, 0.16)",
@@ -433,11 +435,11 @@ export function attachStudioUI(
 
   // --- Bottom Dock (Single-Row Palette + Single-Row Controls) ---
   const makeAddBtn = (kind: PieceKind, label: string, accent: string) =>
-    UIButton(UIText(`+${label}`).style({ color: "#f8fafc", fontSize: 11, fontWeight: 700 }))
+    UIButton(UIText(`+${label}`).style({ color: "#f8fafc", fontSize: 9.5, fontWeight: 700 }))
       .style({
-        paddingVertical: 6,
-        paddingHorizontal: 8,
-        borderRadius: 10,
+        paddingVertical: 5,
+        paddingHorizontal: 5,
+        borderRadius: 9,
         backgroundColor: "rgba(30, 41, 59, 0.85)",
         borderWidth: 1,
         borderColor: accent,
@@ -446,15 +448,34 @@ export function attachStudioUI(
       .named(`add-${kind}`)
       .onClick(() => engine.addPiece(kind))
 
+  const conductorBtnText = UIText("Кисть").style({ color: "#e2e8f0", fontSize: 9.5, fontWeight: 700 })
+  const conductorBtn = UIButton(conductorBtnText)
+    .style({
+      paddingVertical: 5,
+      paddingHorizontal: 6,
+      borderRadius: 9,
+      backgroundColor: "rgba(56, 189, 248, 0.14)",
+      borderWidth: 1,
+      borderColor: "rgba(56, 189, 248, 0.42)",
+      $pressed: { opacity: 0.75 },
+    })
+    .named("btn-conductor")
+    .onClick(() => {
+      soundEngine.playUiTick()
+      engine.toggleConductor()
+    })
+
   const paletteRow = UIRow(
     makeAddBtn("prism", "Призма", "rgba(56, 189, 248, 0.55)"),
     makeAddBtn("bumper", "Батут", "rgba(244, 63, 94, 0.55)"),
     makeAddBtn("well", "Линза", "rgba(168, 85, 247, 0.55)"),
     makeAddBtn("splitter", "Сплит", "rgba(251, 191, 36, 0.55)"),
+    makeAddBtn("portal", "Портал", "rgba(34, 211, 238, 0.65)"),
     makeAddBtn("ring", "Кольцо", "rgba(253, 224, 71, 0.55)"),
+    conductorBtn,
   ).style({
     display: "none",
-    gap: 5,
+    gap: 3,
     justifyContent: "center",
     alignItems: "center",
   })
@@ -1098,9 +1119,26 @@ export function attachStudioUI(
       ).join(" ")
       progressDotsText.style({ color: theme.primaryHex })
       subtitleText.text = def.hint
-    } else if (engine.activeTitle) {
-      sandboxHintText.text = `${engine.activeTitle} · Свайп — арпеджио из сфер`
+    } else {
+      const titlePart = engine.activeTitle || "Свободный синтез"
+      if (engine.overdriveTimer > 0) {
+        sandboxHintText.text = `✦ РЕЗОНАНС СВЕРХНОВОЙ · ${titlePart}`
+        sandboxHintText.style({ color: "#fde047" })
+      } else if (engine.conductorMode) {
+        sandboxHintText.text = "Кисть: проведи пальцем — нарисуешь световой мост"
+        sandboxHintText.style({ color: "#7dd3fc" })
+      } else {
+        sandboxHintText.text = `${titlePart} · Свайп — веер · Кисть — мосты`
+        sandboxHintText.style({ color: "#94a3b8" })
+      }
     }
+
+    conductorBtnText.text = engine.conductorMode ? "Кисть*" : "Кисть"
+    conductorBtnText.style({ color: engine.conductorMode ? "#090e1f" : "#e2e8f0" })
+    conductorBtn.style({
+      backgroundColor: engine.conductorMode ? "#fde047" : "rgba(56, 189, 248, 0.14)",
+      borderColor: engine.conductorMode ? "#fde047" : "rgba(56, 189, 248, 0.42)",
+    })
 
     moodBtnText.text = `• ${theme.label}`
     moodBtnText.style({ color: theme.primaryHex })
