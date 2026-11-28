@@ -162,17 +162,27 @@ export function attachStudioUI(
   // --- Harmony Sub-bar ---
   const levelTitleText = UIText("I · Первая искра").style({
     color: "#f8fafc",
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: 700,
+    textAlign: "center",
   })
   const ringBadgeText = UIText("Резонанс: 0/4").style({
     color: "#fde047",
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: 700,
+    textAlign: "center",
+  })
+  const progressDotsText = UIText("• ○ ○ ○ ○ ○ ○ ○").style({
+    color: "#38bdf8",
+    fontSize: 10,
+    letterSpacing: 2.5,
+    textAlign: "center",
   })
   const subtitleText = UIText("").style({
     color: "#94a3b8",
     fontSize: 11,
+    width: "100%",
+    textWrap: "wrap",
     textAlign: "center",
   })
 
@@ -229,16 +239,21 @@ export function attachStudioUI(
   const harmonyBar = UIColumn(
     UIRow(
       prevLvlBtn,
-      UIColumn(levelTitleText, ringBadgeText).style({ alignItems: "center", gap: 2 }),
+      UIColumn(levelTitleText, ringBadgeText, progressDotsText).style({
+        flex: 1,
+        alignItems: "center",
+        gap: 2,
+      }),
       UIRow(resetBtn, nextLvlBtn).style({ gap: 6, alignItems: "center" }),
-    ).style({ justifyContent: "space-between", alignItems: "center" }),
+    ).style({ justifyContent: "space-between", alignItems: "center", width: "100%" }),
     subtitleText,
   ).style({
-    gap: 4,
+    gap: 5,
+    alignItems: "stretch",
     paddingVertical: 8,
     paddingHorizontal: 12,
     borderRadius: 16,
-    backgroundColor: "rgba(8, 13, 30, 0.76)",
+    backgroundColor: "rgba(7, 11, 26, 0.58)",
     backdropBlur: 18,
     borderWidth: 1,
     borderColor: "rgba(148, 163, 184, 0.16)",
@@ -1048,7 +1063,7 @@ export function attachStudioUI(
 
   const refresh = () => {
     const chordName = soundEngine.getCurrentChordName()
-    concertChordText.text = `${chordName} · ${MOOD_THEMES[engine.mood].label} · ${engine.emitter.bpm} BPM`
+    concertChordText.text = `♪ ${chordName} · ${MOOD_THEMES[engine.mood].label} · ${engine.emitter.bpm} BPM`
 
     if (engine.concertMode) {
       topHud.hide()
@@ -1077,10 +1092,14 @@ export function attachStudioUI(
     if (isHarmony) {
       const def = HARMONY_LEVELS[engine.levelIndex]
       levelTitleText.text = def.title
-      ringBadgeText.text = `${engine.getRingProgressText()} · ${chordName}`
+      ringBadgeText.text = engine.getRingProgressText()
+      progressDotsText.text = HARMONY_LEVELS.map((_, i) =>
+        engine.solvedLevels.has(i) ? "✦" : i === engine.levelIndex ? "●" : "○",
+      ).join(" ")
+      progressDotsText.style({ color: theme.primaryHex })
       subtitleText.text = def.hint
     } else if (engine.activeTitle) {
-      sandboxHintText.text = `${engine.activeTitle} · ${chordName} · Свайп — арпеджио`
+      sandboxHintText.text = `${engine.activeTitle} · Свайп — арпеджио из сфер`
     }
 
     moodBtnText.text = `• ${theme.label}`
@@ -1104,7 +1123,7 @@ export function attachStudioUI(
     const def = HARMONY_LEVELS[lvlIdx]
     victoryHeadline.text = isFinal ? "СИМФОНИЯ ЗАВЕРШЕНА!" : "СОЗВЕЗДИЕ ПРОБУЖДЕНО"
     victoryBody.text = isFinal
-      ? "Все 6 созвездий открыты! Попробуй Свободный Синтез, AI Vision и AR-комнату."
+      ? `Все ${HARMONY_LEVELS.length} созвездий открыты! Попробуй Свободный Синтез, AI Vision и AR-комнату.`
       : `Этап «${def.title}» зазвучал в полной гармонии.`
     victoryNextLabel.text = isFinal ? "Открыть Синтез →" : "Следующий этап →"
     victoryModal.show()

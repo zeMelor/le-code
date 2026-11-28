@@ -44,6 +44,9 @@ interface SphereActor {
   vy: number
   age: number
   splitGen: number
+  bounces: number
+  lastHitX: number
+  lastHitY: number
   hitCooldowns: Map<string, number>
 }
 
@@ -51,6 +54,14 @@ interface ShockwaveActor {
   mesh: Mesh
   age: number
   duration: number
+  active: boolean
+}
+
+interface ConstellationBeam {
+  mesh: Mesh
+  age: number
+  duration: number
+  length: number
   active: boolean
 }
 
@@ -74,6 +85,7 @@ interface PieceVisual {
   ringSegments?: Mesh[]
   ringDimMat?: Material
   ringLitMat?: Material
+  ringSatellite?: Node
   hits: number
   orbitalA?: Node
   orbitalB?: Node
@@ -131,6 +143,10 @@ export class AetherEngine {
   private shockwaves: ShockwaveActor[] = []
   private shockwaveCursor = 0
   private shockwaveMats: Record<string, Material> = {}
+  private constellationBeams: ConstellationBeam[] = []
+  private beamCursor = 0
+  private comboSphereMats: Material[] = []
+  private astrolabeRings: Mesh[] = []
 
   private flashLights: Light[] = []
   private flashTimers = [0, 0]
@@ -307,6 +323,64 @@ export class AetherEngine {
       return { mesh, age: 0, duration: 0.36, active: false }
     })
 
+    // 3D Gossamer Constellation Threads linking consecutive bounces softly behind the trails
+    const beamMatPrimary = Material.lit({
+      color: theme.primaryHex,
+      roughness: 0.15,
+      emissive: [
+        theme.prismEmissive[0] * 0.55,
+        theme.prismEmissive[1] * 0.55,
+        theme.prismEmissive[2] * 0.55,
+      ],
+    })
+    this.constellationBeams = Array.from({ length: 8 }, () => {
+      const mesh = Mesh.box({
+        size: [1, 0.015, 0.015],
+        material: beamMatPrimary,
+        position: [0, 0, -0.22],
+      })
+      mesh.visible = false
+      root.add(mesh)
+      return { mesh, age: 0, duration: 0.72, length: 1, active: false }
+    })
+    this.beamCursor = 0
+
+    // Cached combo-evolving sphere HDR materials (tier 0 -> 1 -> 2 -> supernova gold)
+    this.comboSphereMats = [
+      Material.lit({
+        color: "#ffffff",
+        roughness: 0.04,
+        metallic: 0.15,
+        emissive: theme.sphereEmissive,
+      }),
+      Material.lit({
+        color: "#ffffff",
+        roughness: 0.04,
+        metallic: 0.18,
+        emissive: [
+          theme.prismEmissive[0] * 1.45,
+          theme.prismEmissive[1] * 1.45,
+          theme.prismEmissive[2] * 1.45,
+        ],
+      }),
+      Material.lit({
+        color: "#ffffff",
+        roughness: 0.03,
+        metallic: 0.2,
+        emissive: [
+          theme.bumperEmissive[0] * 1.45,
+          theme.bumperEmissive[1] * 1.45,
+          theme.bumperEmissive[2] * 1.45,
+        ],
+      }),
+      Material.lit({
+        color: "#fef9c3",
+        roughness: 0.02,
+        metallic: 0.25,
+        emissive: [5.2, 4.3, 1.9],
+      }),
+    ]
+
     // Velocity-stretched spark bursts (scaled cleanly for AR)
     this.burstPool = [0, 1, 2, 3].map(() => {
       const p = new Particles({
@@ -362,6 +436,9 @@ export class AetherEngine {
     this.previewDots = []
     this.burstPool = []
     this.shockwaves = []
+    this.constellationBeams = []
+    this.comboSphereMats = []
+    this.astrolabeRings = []
     this.flashLights = []
     this.eqBarsL = []
     this.eqBarsR = []
@@ -386,23 +463,23 @@ export class AetherEngine {
     const stage = new Node()
     stage.name = "studio-stage"
 
-    // Live 512x512 Canvas-mapped Resonator Backplate
+    // Live 512x512 Canvas-mapped Resonator Backplate (recessed deep behind astrolabe so nothing clips!)
     const backMat = Material.unlit({
       color: "#ffffff",
       map: this.resonator.canvas,
     })
     const backplate = Mesh.box({
       size: [6.56, 8.86, 0.08],
-      position: [0, -0.2, -0.78],
+      position: [0, -0.2, -1.46],
       material: backMat,
     })
     stage.add(backplate)
 
-    // Satin obsidian observatory floor
+    // Glossy obsidian mirror observatory floor + illuminated concentric sanctuary altar rings
     const floorMat = Material.lit({
       color: theme.floorHex,
-      roughness: 0.62,
-      metallic: 0.22,
+      roughness: 0.18,
+      metallic: 0.82,
     })
     const floor = Mesh.box({
       size: [22, 0.24, 16],
@@ -410,67 +487,163 @@ export class AetherEngine {
       material: floorMat,
       receiveShadows: true,
     })
-    stage.add(floor)
+    const altarRingMat = Material.lit({
+      color: theme.primaryHex,
+      roughness: 0.14,
+      metallic: 0.7,
+      emissive: [
+        theme.prismEmissive[0] * 0.45,
+        theme.prismEmissive[1] * 0.45,
+        theme.prismEmissive[2] * 0.45,
+      ],
+    })
+    const altarRingInner = Mesh.from(getCachedTorus(2.8, 0.024, 48, 8), {
+      material: altarRingMat,
+      position: [0, -4.77, 0.1],
+      eulerAngles: [90, 0, 0],
+    })
+    const altarRingOuter = Mesh.from(getCachedTorus(4.35, 0.018, 56, 8), {
+      material: altarRingMat,
+      position: [0, -4.77, 0.1],
+      eulerAngles: [90, 0, 0],
+    })
+    stage.add(floor, altarRingInner, altarRingOuter)
 
-    // Architectural dark titanium outer frame + glowing accent trim inlays
+    // Architectural dark titanium outer frame + glowing accent trim inlays + sculpted corner finials
     const pillarMat = Material.lit({
       color: "#0f172a",
-      roughness: 0.24,
-      metallic: 0.9,
-      emissive: [0.06, 0.09, 0.16],
+      roughness: 0.2,
+      metallic: 0.92,
+      emissive: [0.08, 0.12, 0.22],
     })
     const neonTrimMat = Material.lit({
       color: theme.primaryHex,
-      roughness: 0.14,
-      metallic: 0.5,
-      emissive: theme.primaryHex,
+      roughness: 0.12,
+      metallic: 0.55,
+      emissive: [
+        theme.prismEmissive[0] * 0.72,
+        theme.prismEmissive[1] * 0.72,
+        theme.prismEmissive[2] * 0.72,
+      ],
+    })
+    const cornerGoldMat = Material.lit({
+      color: "#fef3c7",
+      roughness: 0.12,
+      metallic: 0.94,
+      emissive: [1.35, 1.05, 0.35],
     })
 
     stage.add(
-      Mesh.box({ size: [0.16, 9.15, 0.36], position: [-3.36, -0.2, -0.28], material: pillarMat }),
-      Mesh.box({ size: [0.16, 9.15, 0.36], position: [3.36, -0.2, -0.28], material: pillarMat }),
-      Mesh.box({ size: [6.88, 0.16, 0.36], position: [0, 4.3, -0.28], material: pillarMat }),
-      Mesh.box({ size: [7.25, 0.22, 0.62], position: [0, -4.72, -0.22], material: pillarMat }),
-      Mesh.box({ size: [0.034, 8.86, 0.06], position: [-3.26, -0.2, -0.08], material: neonTrimMat }),
-      Mesh.box({ size: [0.034, 8.86, 0.06], position: [3.26, -0.2, -0.08], material: neonTrimMat }),
-      Mesh.box({ size: [6.56, 0.034, 0.06], position: [0, 4.21, -0.08], material: neonTrimMat }),
-      Mesh.box({ size: [6.56, 0.038, 0.08], position: [0, -4.6, -0.08], material: neonTrimMat }),
+      Mesh.box({ size: [0.18, 9.15, 0.44], position: [-3.36, -0.2, -0.32], material: pillarMat }),
+      Mesh.box({ size: [0.18, 9.15, 0.44], position: [3.36, -0.2, -0.32], material: pillarMat }),
+      Mesh.box({ size: [6.88, 0.18, 0.44], position: [0, 4.3, -0.32], material: pillarMat }),
+      Mesh.box({ size: [7.35, 0.26, 0.72], position: [0, -4.72, -0.24], material: pillarMat }),
+      Mesh.box({ size: [0.032, 8.86, 0.06], position: [-3.25, -0.2, -0.06], material: neonTrimMat }),
+      Mesh.box({ size: [0.032, 8.86, 0.06], position: [3.25, -0.2, -0.06], material: neonTrimMat }),
+      Mesh.box({ size: [6.56, 0.032, 0.06], position: [0, 4.2, -0.06], material: neonTrimMat }),
+      Mesh.box({ size: [6.56, 0.036, 0.08], position: [0, -4.59, -0.06], material: neonTrimMat }),
     )
+    // Four chamfered gold diamond finials crowning the frame corners
+    const cornerGeo = getCachedOctahedron()
+    for (const [cx, cy] of [
+      [-3.34, 4.28],
+      [3.34, 4.28],
+      [-3.34, -4.64],
+      [3.34, -4.64],
+    ] as Array<[number, number]>) {
+      stage.add(Mesh.from(cornerGeo, { position: [cx, cy, -0.06], scale: 0.36, material: cornerGoldMat }))
+    }
 
-    // Twin 3D Audio-Reactive Equalizer Crystal Columns flanking the outer pillars
+    // Sleek recessed crystal equalizer pips mounted cleanly along the titanium pillars
     this.eqBarsL = []
     this.eqBarsR = []
-    const eqMatA = Material.lit({ color: theme.primaryHex, roughness: 0.12, emissive: theme.prismEmissive })
-    const eqMatB = Material.lit({ color: theme.secondaryHex, roughness: 0.12, emissive: theme.bumperEmissive })
+    const eqMatA = Material.lit({
+      color: theme.primaryHex,
+      roughness: 0.1,
+      emissive: [
+        theme.prismEmissive[0] * 0.85,
+        theme.prismEmissive[1] * 0.85,
+        theme.prismEmissive[2] * 0.85,
+      ],
+    })
+    const eqMatB = Material.lit({
+      color: theme.secondaryHex,
+      roughness: 0.1,
+      emissive: [
+        theme.bumperEmissive[0] * 0.75,
+        theme.bumperEmissive[1] * 0.75,
+        theme.bumperEmissive[2] * 0.75,
+      ],
+    })
     for (let i = 0; i < this.eqLevels.length; i++) {
-      const y = -3.2 + i * 1.05
+      const y = -3.1 + i * 1.0
       const mat = i % 2 === 0 ? eqMatA : eqMatB
-      const barL = Mesh.box({ size: [0.16, 0.14, 0.16], position: [-3.62, y, -0.25], material: mat })
-      const barR = Mesh.box({ size: [0.16, 0.14, 0.16], position: [3.62, y, -0.25], material: mat })
+      const barL = Mesh.box({ size: [0.065, 0.34, 0.09], position: [-3.48, y, -0.14], material: mat })
+      const barR = Mesh.box({ size: [0.065, 0.34, 0.09], position: [3.48, y, -0.14], material: mat })
       stage.add(barL, barR)
       this.eqBarsL.push(barL)
       this.eqBarsR.push(barR)
     }
 
-    // 6 Floating Deep-Space Faceted Crystal Shards for rich 3D parallax depth
+    // Recessed 3D Sacred Astrolabe cleanly framed INSIDE the sanctuary (in front of z=-1.25 backplate, zero edge clipping!)
+    const astroMatA = Material.lit({
+      color: theme.primaryHex,
+      roughness: 0.14,
+      metallic: 0.85,
+      emissive: [
+        theme.prismEmissive[0] * 0.42,
+        theme.prismEmissive[1] * 0.42,
+        theme.prismEmissive[2] * 0.42,
+      ],
+    })
+    const astroMatB = Material.lit({
+      color: theme.secondaryHex,
+      roughness: 0.14,
+      metallic: 0.85,
+      emissive: [
+        theme.bumperEmissive[0] * 0.38,
+        theme.bumperEmissive[1] * 0.38,
+        theme.bumperEmissive[2] * 0.38,
+      ],
+    })
+    const astroMatC = Material.lit({
+      color: theme.accentHex,
+      roughness: 0.14,
+      metallic: 0.88,
+      emissive: [1.05, 0.82, 0.24],
+    })
+    const astroInner = Mesh.from(getCachedTorus(1.85, 0.016, 48, 8), {
+      material: astroMatA,
+      position: [0, -0.15, -0.82],
+    })
+    const astroMid = Mesh.from(getCachedTorus(2.48, 0.014, 56, 8), {
+      material: astroMatB,
+      position: [0, -0.15, -0.94],
+    })
+    const astroOuter = Mesh.from(getCachedTorus(3.02, 0.012, 64, 8), {
+      material: astroMatC,
+      position: [0, -0.15, -1.04],
+    })
+    stage.add(astroInner, astroMid, astroOuter)
+    this.astrolabeRings = [astroInner, astroMid, astroOuter]
+
+    // 4 Subtle Deep-Space Faceted Crystal Shards tucked gracefully inside viewport margins
     const shardGeo = getCachedCosmicShard()
     const shardMat = Material.lit({
       color: theme.primaryHex,
-      roughness: 0.18,
-      metallic: 0.72,
+      roughness: 0.16,
+      metallic: 0.78,
       emissive: [
-        theme.prismEmissive[0] * 0.28,
-        theme.prismEmissive[1] * 0.28,
-        theme.prismEmissive[2] * 0.28,
+        theme.prismEmissive[0] * 0.32,
+        theme.prismEmissive[1] * 0.32,
+        theme.prismEmissive[2] * 0.32,
       ],
     })
     const shardSpecs: Array<[number, number, number, number]> = [
-      [-4.9, 2.8, -2.8, 0.7],
-      [5.0, 2.1, -3.2, 0.65],
-      [-5.2, -1.6, -2.5, 0.8],
-      [4.8, -2.3, -2.9, 0.72],
-      [-4.4, 0.4, -3.6, 0.55],
-      [4.5, -0.2, -3.5, 0.58],
+      [-4.15, 2.75, -2.4, 0.48],
+      [4.15, 2.15, -2.6, 0.45],
+      [-4.2, -1.95, -2.3, 0.52],
+      [4.2, -2.45, -2.5, 0.48],
     ]
     this.floatingShards = shardSpecs.map(([x, y, z, sc], idx) => {
       const mesh = Mesh.from(shardGeo, {
@@ -1107,6 +1280,7 @@ export class AetherEngine {
     let ringSegments: Mesh[] | undefined
     let ringDimMat: Material | undefined
     let ringLitMat: Material | undefined
+    let ringSatellite: Node | undefined
     let orbitalA: Node | undefined
     let orbitalB: Node | undefined
     let rotateHandle: Mesh | undefined
@@ -1153,20 +1327,44 @@ export class AetherEngine {
       }
     } else if (spec.kind === "bumper") {
       const r = 0.42 * size
-      // Sculpted beveled resonant drum pad + smooth 3D metallic torus bezel + luminous core
-      mainMesh = Mesh.from(createBumperDrumGeometry(r, 0.14, 20), {
-        material: baseMat,
+      // Sculpted dark-jewel beveled drum (crisp 3D specular facets!) + glowing neon bezel + jewel core
+      const drumBodyMat = Material.lit({
+        color: "#1e1035",
+        roughness: 0.14,
+        metallic: 0.84,
+        emissive: [
+          theme.bumperEmissive[0] * 0.24,
+          theme.bumperEmissive[1] * 0.24,
+          theme.bumperEmissive[2] * 0.24,
+        ],
+      })
+      mainMesh = Mesh.from(createBumperDrumGeometry(r, 0.16, 20), {
+        material: drumBodyMat,
         castShadows: true,
       })
       const rimMat = Material.lit({
-        color: "#f8fafc",
-        roughness: 0.14,
-        metallic: 0.92,
-        emissive: [1.1, 0.55, 1.4],
+        color: theme.secondaryHex,
+        roughness: 0.1,
+        metallic: 0.85,
+        emissive: [
+          theme.bumperEmissive[0] * 1.15,
+          theme.bumperEmissive[1] * 1.15,
+          theme.bumperEmissive[2] * 1.15,
+        ],
       })
-      const bezel = Mesh.from(getCachedTorus(r * 1.02, 0.036, 32, 10), { material: rimMat })
-      const core = Mesh.sphere({ radius: r * 0.42, position: [0, 0, 0.14], material: glowMat })
-      root.add(mainMesh, bezel, core)
+      const innerRingMat = Material.lit({
+        color: "#fef3c7",
+        roughness: 0.12,
+        metallic: 0.9,
+        emissive: [1.4, 1.0, 1.8],
+      })
+      const bezel = Mesh.from(getCachedTorus(r * 1.01, 0.038, 36, 10), { material: rimMat })
+      const innerHalo = Mesh.from(getCachedTorus(r * 0.62, 0.018, 28, 8), {
+        position: [0, 0, 0.15],
+        material: innerRingMat,
+      })
+      const core = Mesh.sphere({ radius: r * 0.26, position: [0, 0, 0.16], material: glowMat })
+      root.add(mainMesh, bezel, innerHalo, core)
     } else if (spec.kind === "well") {
       // Dark event horizon + TWO SMOOTH 3D TORUS ASTROLABE RINGS
       mainMesh = Mesh.sphere({
@@ -1241,6 +1439,22 @@ export class AetherEngine {
         root.add(seg)
         ringSegments.push(seg)
       }
+
+      // Twin orbiting crystalline guardian satellites around each Harmonic Ring
+      ringSatellite = new Node()
+      const satGeo = getCachedOctahedron()
+      const satA = Mesh.from(satGeo, {
+        position: [0.76 * size, 0, 0.08],
+        scale: 0.22 * size,
+        material: ringLitMat,
+      })
+      const satB = Mesh.from(satGeo, {
+        position: [-0.76 * size, 0, -0.04],
+        scale: 0.16 * size,
+        material: glowMat,
+      })
+      ringSatellite.add(satA, satB)
+      root.add(ringSatellite)
     }
 
     // Smooth 3D luminous selection torus
@@ -1289,6 +1503,7 @@ export class AetherEngine {
       ringSegments,
       ringDimMat,
       ringLitMat,
+      ringSatellite,
       hits: 0,
       orbitalA,
       orbitalB,
@@ -1324,12 +1539,16 @@ export class AetherEngine {
     const initVx = vx ?? Math.cos(rad) * this.emitter.speed
     const initVy = vy ?? Math.sin(rad) * this.emitter.speed
 
-    const mat = Material.lit({
-      color: "#ffffff",
-      roughness: 0.04,
-      metallic: 0.15,
-      emissive: splitGen > 0 ? [3.7, 2.9, 0.85] : theme.sphereEmissive,
-    })
+    const mat =
+      splitGen > 0 && this.comboSphereMats[3]
+        ? this.comboSphereMats[3]
+        : (this.comboSphereMats[0] ??
+          Material.lit({
+            color: "#ffffff",
+            roughness: 0.04,
+            metallic: 0.15,
+            emissive: splitGen > 0 ? [3.7, 2.9, 0.85] : theme.sphereEmissive,
+          }))
 
     const mesh = Mesh.sphere({
       radius: SPHERE_RADIUS,
@@ -1378,6 +1597,9 @@ export class AetherEngine {
       vy: initVy,
       age: 0,
       splitGen,
+      bounces: splitGen > 0 ? 1 : 0,
+      lastHitX: x,
+      lastHitY: y,
       hitCooldowns: new Map(),
     }
     this.spheres.push(actor)
@@ -1443,6 +1665,50 @@ export class AetherEngine {
     }
   }
 
+  private spawnConstellationBeam(
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    waveKind: "primary" | "secondary" | "accent" | "ring" | "well" = "primary",
+    duration = 0.68,
+  ): void {
+    if (this.constellationBeams.length === 0) return
+    const len = Math.hypot(x2 - x1, y2 - y1)
+    if (len < 0.65) return
+    const beam = this.constellationBeams[this.beamCursor % this.constellationBeams.length]
+    this.beamCursor++
+    beam.active = true
+    beam.age = 0
+    beam.duration = duration
+    beam.length = len
+    if (waveKind === "ring") {
+      beam.mesh.material = this.shockwaveMats.ring ?? this.shockwaveMats.primary
+    }
+    beam.mesh.position = [(x1 + x2) * 0.5, (y1 + y2) * 0.5, -0.22]
+    beam.mesh.eulerAngles = [0, 0, Math.atan2(y2 - y1, x2 - x1) * RAD2DEG]
+    beam.mesh.scale = [len, 1.15, 1.15]
+    beam.mesh.visible = true
+  }
+
+  private onSphereChainHit(
+    sp: SphereActor,
+    hitX: number,
+    hitY: number,
+    waveKind: "primary" | "secondary" | "accent" | "ring" | "well",
+  ): void {
+    this.spawnConstellationBeam(sp.lastHitX, sp.lastHitY, hitX, hitY, waveKind, waveKind === "ring" ? 1.55 : 0.95)
+    sp.lastHitX = hitX
+    sp.lastHitY = hitY
+    sp.bounces++
+    const tier = Math.min(this.comboSphereMats.length - 1, sp.bounces)
+    if (this.comboSphereMats[tier]) {
+      sp.node.material = this.comboSphereMats[tier]
+    }
+    const grow = 1 + Math.min(3, sp.bounces) * 0.08
+    sp.node.scale = [grow, grow, grow]
+  }
+
   step(rawDt: number): void {
     if (!this.activeScene || !this.worldRoot) return
     const dt = Math.min(0.033, Math.max(0.001, rawDt))
@@ -1473,6 +1739,7 @@ export class AetherEngine {
         const chordChanged = soundEngine.advanceBeat()
         this.spawnSphere()
         if (chordChanged) {
+          this.resonator.setChordIndex(soundEngine.getCurrentChordIndex())
           this.callbacks.onStateChange?.()
         }
       }
@@ -1509,7 +1776,31 @@ export class AetherEngine {
       }
     }
 
-    // Animate contraption pulses, astrolabe tori & diamond splitters
+    // Animate 3D luminous constellation beams fading cleanly in mid-air
+    for (const bm of this.constellationBeams) {
+      if (!bm.active) continue
+      bm.age += dt
+      const t = bm.age / bm.duration
+      if (t >= 1) {
+        bm.active = false
+        bm.mesh.visible = false
+      } else {
+        const fade = Math.max(0.04, (1 - t) * (1 - t) * 1.45)
+        bm.mesh.scale = [bm.length, fade, fade]
+      }
+    }
+
+    // Animate Recessed 3D Sacred Astrolabe cleanly in front of the z=-1.46 sanctuary backplate (zero clipping!)
+    if (this.astrolabeRings.length === 3) {
+      const beatLift = 1 + this.beatPulse * 0.025 + (this.victoryOrbitTimer > 0 ? 0.04 : 0)
+      this.astrolabeRings[0].eulerAngles = [5 + Math.sin(this.timeAccum * 0.5) * 4, Math.cos(this.timeAccum * 0.4) * 5, this.timeAccum * 14]
+      this.astrolabeRings[0].scale = beatLift
+      this.astrolabeRings[1].eulerAngles = [-4 + Math.cos(this.timeAccum * 0.35) * 4, Math.sin(this.timeAccum * 0.3) * 4, -this.timeAccum * 9]
+      this.astrolabeRings[1].scale = 1 + this.beatPulse * 0.015
+      this.astrolabeRings[2].eulerAngles = [3 * Math.sin(this.timeAccum * 0.25), -3 * Math.cos(this.timeAccum * 0.2), this.timeAccum * 5]
+    }
+
+    // Animate contraption pulses, astrolabe tori, ring satellites & diamond splitters
     for (const vis of this.pieceVisuals.values()) {
       if (vis.pulse > 0.005) {
         vis.pulse = Math.max(0, vis.pulse - dt * 4.2)
@@ -1522,17 +1813,25 @@ export class AetherEngine {
         vis.orbitalA.eulerAngles = [58, this.timeAccum * 95, this.timeAccum * 40]
         vis.orbitalB.eulerAngles = [-54, -this.timeAccum * 75, this.timeAccum * 110]
       }
+      if (vis.ringSatellite) {
+        const target = vis.spec.targetHits ?? 4
+        const charge = this.mode === "sandbox" ? 1 : Math.min(1, vis.hits / target)
+        const spinSpeed = 55 + charge * 195
+        const curZ = (this.timeAccum * spinSpeed) % 360
+        vis.ringSatellite.eulerAngles = [Math.sin(this.timeAccum * 1.4) * 16, Math.cos(this.timeAccum * 1.1) * 14, curZ]
+      }
       if (vis.spec.kind === "splitter") {
         vis.mainMesh.eulerAngles = [24, this.timeAccum * 82, 12]
       }
     }
 
-    // Animate 3D audio-reactive equalizer columns + floating cosmic shards
+    // Animate 3D audio-reactive equalizer crystal pips + floating cosmic shards
     for (let i = 0; i < this.eqLevels.length; i++) {
       this.eqLevels[i] = Math.max(0.16, this.eqLevels[i] * Math.pow(0.14, dt))
-      const scX = 0.6 + this.eqLevels[i] * 2.4
-      if (this.eqBarsL[i]) this.eqBarsL[i].scale = [scX, 1, 1]
-      if (this.eqBarsR[i]) this.eqBarsR[i].scale = [scX, 1, 1]
+      const scX = 0.75 + this.eqLevels[i] * 1.45
+      const scY = 0.75 + this.eqLevels[i] * 0.75
+      if (this.eqBarsL[i]) this.eqBarsL[i].scale = [scX, scY, 1]
+      if (this.eqBarsR[i]) this.eqBarsR[i].scale = [scX, scY, 1]
     }
     for (const sh of this.floatingShards) {
       const bob = Math.sin(this.timeAccum * sh.speed + sh.phase) * 0.32
@@ -1599,6 +1898,7 @@ export class AetherEngine {
               this.getArWorldPos(vis.spec.x, vis.spec.y),
             )
             this.triggerVisualImpact(vis.spec.x, vis.spec.y, np, "#a855f7", "well")
+            this.onSphereChainHit(sp, vis.spec.x, vis.spec.y, "well")
             this.totalImpacts++
           }
         }
@@ -1687,6 +1987,7 @@ export class AetherEngine {
             vis.pulse = 1.0
             const np = soundEngine.playImpact(p.kind, [sx, sy, 0], Math.hypot(vx, vy), p.noteIndex, this.inAR, this.getArWorldPos(sx, sy))
             this.triggerVisualImpact(sx, sy, np, p.kind === "wall" ? "#64748b" : theme.primaryHex, "primary")
+            if (p.kind === "prism") this.onSphereChainHit(sp, sx, sy, "primary")
             this.totalImpacts++
           }
         } else if (p.kind === "bumper") {
@@ -1715,6 +2016,7 @@ export class AetherEngine {
             vis.pulse = 1.25
             const np = soundEngine.playImpact("bumper", [sx, sy, 0], targetSpd, p.noteIndex, this.inAR, this.getArWorldPos(sx, sy))
             this.triggerVisualImpact(sx, sy, np, theme.secondaryHex, "secondary")
+            this.onSphereChainHit(sp, sx, sy, "secondary")
             this.totalImpacts++
           }
         } else if (p.kind === "splitter") {
@@ -1747,6 +2049,7 @@ export class AetherEngine {
             }
             const np = soundEngine.playImpact("splitter", [p.x, p.y, 0], 6.8, p.noteIndex, this.inAR, this.getArWorldPos(p.x, p.y))
             this.triggerVisualImpact(p.x, p.y, np, theme.accentHex, "accent")
+            this.onSphereChainHit(sp, p.x, p.y, "accent")
             this.totalImpacts++
           }
         } else if (p.kind === "ring") {
@@ -1760,6 +2063,7 @@ export class AetherEngine {
             this.updateRingSegments(vis)
             const np = soundEngine.playImpact("ring", [p.x, p.y, 0], Math.hypot(vx, vy), p.noteIndex, this.inAR, this.getArWorldPos(p.x, p.y))
             this.triggerVisualImpact(p.x, p.y, np, theme.ringHex, "ring")
+            this.onSphereChainHit(sp, p.x, p.y, "ring")
             this.totalImpacts++
             this.checkHarmonyCompletion()
           }
@@ -1830,8 +2134,12 @@ export class AetherEngine {
       localStorage.setItem(STORAGE_LEVEL_KEY, String(this.unlockedLevel))
     }
     soundEngine.playVictory()
-    for (const r of rings) {
+    for (let idx = 0; idx < rings.length; idx++) {
+      const r = rings[idx]
       this.triggerVisualImpact(r.spec.x, r.spec.y, 0.95, "#fde047", "ring")
+      // Weave golden victory constellation rays linking emitter & rings
+      const prev = idx === 0 ? { x: this.emitter.x, y: this.emitter.y } : rings[idx - 1].spec
+      this.spawnConstellationBeam(prev.x, prev.y, r.spec.x, r.spec.y, "ring", 2.4)
     }
     console.log(`AETHER:solved=${this.levelIndex + 1}`)
     this.callbacks.onStateChange?.()
@@ -1857,8 +2165,8 @@ export class AetherEngine {
     const [vw, vh] = cam.displaySize
     const aspect = vw > 0 && vh > 0 ? vw / vh : 0.46
 
-    const baseDist = aspect < 0.65 ? 7.55 / Math.max(0.38, aspect) : 12.2
-    const dist = Math.min(18.2, Math.max(11.4, baseDist))
+    const baseDist = aspect < 0.65 ? 6.72 / Math.max(0.38, aspect) : 11.2
+    const dist = Math.min(16.2, Math.max(10.6, baseDist))
 
     if (this.concertMode) {
       const swayA = Math.sin(this.timeAccum * 0.44) * 0.44

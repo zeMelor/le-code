@@ -110,6 +110,10 @@ class AetherSoundEngine {
     return theme.chords[this._chordIndex % theme.chords.length]?.name ?? "Cmaj9"
   }
 
+  getCurrentChordIndex(): number {
+    return this._chordIndex
+  }
+
   /** Called on each emitter beat; advances the 4-chord harmonic progression every 8 beats. */
   advanceBeat(): boolean {
     this._beatCounter++

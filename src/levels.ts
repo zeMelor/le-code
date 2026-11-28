@@ -104,6 +104,41 @@ export const HARMONY_LEVELS: LevelDef[] = [
       { id: "r3", kind: "ring", x: 0.0, y: 0.35, angle: 0, locked: true, targetHits: 4 },
     ],
   },
+  {
+    id: "solaris",
+    index: 7,
+    title: "VII · Храм Соляриса",
+    subtitle: "Золотая арфа: отрази луч в центр и раздели его на два небесных свода",
+    hint: "Подними Сплиттер в верхний центр на путь луча от правой призмы",
+    mood: "solar",
+    emitter: { x: 1.85, y: 3.6, angle: -90, speed: 3.1, bpm: 96 },
+    pieces: [
+      { id: "w1", kind: "wall", x: 0.0, y: -1.15, angle: 90, size: 1.05, locked: true },
+      { id: "p1", kind: "prism", x: 1.85, y: 1.5, angle: 36, size: 1.15 },
+      { id: "s1", kind: "splitter", x: -1.65, y: -1.8, angle: 0, size: 1.0 },
+      { id: "b1", kind: "bumper", x: -1.7, y: -2.25, angle: 0, size: 1.05 },
+      { id: "r1", kind: "ring", x: -2.25, y: -0.35, angle: 0, locked: true, targetHits: 4 },
+      { id: "r2", kind: "ring", x: 1.25, y: 2.6, angle: 0, locked: true, targetHits: 4 },
+    ],
+  },
+  {
+    id: "eternity",
+    index: 8,
+    title: "VIII · Корона Вечности",
+    subtitle: "Великий финал: пробуди три кольца симметричной короны света",
+    hint: "Поставь Сплиттер под источник и подними боковые призмы, чтобы свести лучи в нижнее кольцо",
+    mood: "aether",
+    emitter: { x: 0.0, y: 3.75, angle: -90, speed: 3.2, bpm: 100 },
+    pieces: [
+      { id: "s1", kind: "splitter", x: -1.6, y: 2.35, angle: 0, size: 1.0 },
+      { id: "p1", kind: "prism", x: -2.05, y: -1.65, angle: -26, size: 1.15 },
+      { id: "p2", kind: "prism", x: 2.05, y: -1.65, angle: 26, size: 1.15 },
+      { id: "b1", kind: "bumper", x: 0.0, y: -2.65, angle: 0, size: 1.1 },
+      { id: "r1", kind: "ring", x: -1.6, y: 2.6, angle: 0, locked: true, targetHits: 4 },
+      { id: "r2", kind: "ring", x: 1.6, y: 2.6, angle: 0, locked: true, targetHits: 4 },
+      { id: "r3", kind: "ring", x: 0.0, y: -0.2, angle: 0, locked: true, targetHits: 4 },
+    ],
+  },
 ]
 
 export const SANDBOX_PRESETS: PresetDef[] = [

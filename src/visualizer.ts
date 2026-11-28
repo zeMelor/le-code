@@ -11,33 +11,44 @@ interface Ripple {
 
 /**
  * Retained LeCodes `Canvas` procedural texture mapped directly onto the 3D Resonator Backplate.
- * Paints luminous sacred geometry, starfield shimmer, 12-band spectral mandala, and vivid soundwaves.
+ * Paints a lush twilight nebula sanctuary, fine sacred-compass geometry, connected star
+ * constellations, harmony-reactive aurora shifts, 12-band spectral mandala, and vivid ripples.
  */
 export class ResonatorCanvas {
   readonly canvas: Canvas
   private readonly size = 512
   private ripples: Ripple[] = []
-  private bands = [0.16, 0.22, 0.18, 0.26, 0.2, 0.15, 0.19, 0.24, 0.17, 0.21, 0.16, 0.18]
+  private bands = [0.22, 0.28, 0.24, 0.32, 0.25, 0.2, 0.24, 0.3, 0.22, 0.27, 0.21, 0.24]
   private mood: MoodId = "aether"
+  private chordIndex = 0
+  private chordWave = 0
   private accum = 0
   private pulsePhase = 0
-  private energy = 0.15
+  private energy = 0.24
   private dirty = true
 
-  // Deterministic starfield dots for atmospheric depth
   private readonly stars: Array<{ x: number; y: number; r: number; ph: number }> = []
+  private readonly starLinks: Array<[number, number]> = []
 
   constructor() {
     this.canvas = new Canvas(this.size, this.size, { pixelRatio: 1 })
-    for (let i = 0; i < 42; i++) {
+    for (let i = 0; i < 52; i++) {
       const a = Math.sin(i * 12.9898) * 43758.5453
       const b = Math.sin(i * 78.233) * 43758.5453
       this.stars.push({
         x: (a - Math.floor(a)) * 0.88 + 0.06,
         y: (b - Math.floor(b)) * 0.88 + 0.06,
-        r: 1.0 + (i % 3) * 0.65,
+        r: 1.0 + (i % 3) * 0.6,
         ph: i * 0.7,
       })
+    }
+    for (let i = 0; i < this.stars.length; i++) {
+      for (let j = i + 1; j < this.stars.length; j++) {
+        const d = Math.hypot(this.stars[i].x - this.stars[j].x, this.stars[i].y - this.stars[j].y)
+        if (d < 0.145 && this.starLinks.length < 24) {
+          this.starLinks.push([i, j])
+        }
+      }
     }
     this.redraw()
     this.canvas.update()
@@ -45,6 +56,13 @@ export class ResonatorCanvas {
 
   setMood(mood: MoodId): void {
     this.mood = mood
+    this.dirty = true
+  }
+
+  setChordIndex(idx: number): void {
+    this.chordIndex = idx % 4
+    this.chordWave = 1.0
+    this.energy = Math.min(1, this.energy + 0.35)
     this.dirty = true
   }
 
@@ -56,31 +74,34 @@ export class ResonatorCanvas {
       u,
       v,
       radius: 10,
-      maxRadius: 120 + normPitch * 68,
-      alpha: 0.96,
+      maxRadius: 118 + normPitch * 64,
+      alpha: 0.92,
       color: colorHex ?? theme.primaryHex,
     })
-    if (this.ripples.length > 12) this.ripples.shift()
+    if (this.ripples.length > 10) this.ripples.shift()
 
     const bandIdx = Math.min(this.bands.length - 1, Math.floor(normPitch * this.bands.length))
-    this.bands[bandIdx] = Math.min(1, this.bands[bandIdx] + 0.68)
+    this.bands[bandIdx] = Math.min(1, this.bands[bandIdx] + 0.72)
     const prev = (bandIdx - 1 + this.bands.length) % this.bands.length
     const next = (bandIdx + 1) % this.bands.length
-    this.bands[prev] = Math.min(1, this.bands[prev] + 0.34)
-    this.bands[next] = Math.min(1, this.bands[next] + 0.34)
+    this.bands[prev] = Math.min(1, this.bands[prev] + 0.36)
+    this.bands[next] = Math.min(1, this.bands[next] + 0.36)
     this.energy = Math.min(1, this.energy + 0.32)
     this.dirty = true
   }
 
   step(dt: number): void {
-    this.pulsePhase += dt * 1.5
-    this.energy = Math.max(0.14, this.energy * Math.pow(0.28, dt))
+    this.pulsePhase += dt * 1.4
+    this.energy = Math.max(0.22, this.energy * Math.pow(0.32, dt))
+    if (this.chordWave > 0.01) {
+      this.chordWave = Math.max(0, this.chordWave - dt * 0.9)
+    }
 
-    let active = false
+    let active = this.chordWave > 0.01
     for (let i = this.ripples.length - 1; i >= 0; i--) {
       const r = this.ripples[i]
-      r.radius += dt * 175
-      r.alpha -= dt * 1.15
+      r.radius += dt * 165
+      r.alpha -= dt * 1.2
       if (r.alpha <= 0.03 || r.radius >= r.maxRadius) {
         this.ripples.splice(i, 1)
       } else {
@@ -88,15 +109,14 @@ export class ResonatorCanvas {
       }
     }
     for (let i = 0; i < this.bands.length; i++) {
-      if (this.bands[i] > 0.14) {
-        this.bands[i] = Math.max(0.12, this.bands[i] * Math.pow(0.2, dt))
+      if (this.bands[i] > 0.2) {
+        this.bands[i] = Math.max(0.18, this.bands[i] * Math.pow(0.22, dt))
         active = true
       }
     }
 
     this.accum += dt
-    // Upload texture at ~24 Hz while animated (gentle heartbeat even at rest)
-    if ((active || this.dirty || this.accum >= 0.16) && this.accum >= 0.042) {
+    if ((active || this.dirty || this.accum >= 0.14) && this.accum >= 0.042) {
       this.accum = 0
       this.dirty = false
       this.redraw()
@@ -109,100 +129,138 @@ export class ResonatorCanvas {
     const S = this.size
     const half = S * 0.5
     const theme = MOOD_THEMES[this.mood]
+    const chordColors = [theme.primaryHex, theme.secondaryHex, theme.accentHex, theme.ringHex]
+    const activeAuraColor = chordColors[this.chordIndex % chordColors.length]
 
     c.reset()
 
-    // Deep cosmic gradient reacting subtly to musical energy
-    const bg = c.createRadialGradient(half, half * 0.92, 16, half, half, half * 1.15)
+    // Lush deep sapphire/twilight sanctuary gradient (not dead pitch black)
+    const bg = c.createRadialGradient(half, half * 0.78, 18, half, half, half * 1.25)
     bg.addColorStop(0, theme.floorHex)
-    bg.addColorStop(0.65, theme.skyHex)
-    bg.addColorStop(1, "#02040a")
+    bg.addColorStop(0.55, theme.skyHex)
+    bg.addColorStop(1, "#030612")
     c.fillStyle = bg
     c.fillRect(0, 0, S, S)
 
-    // Soft central aura glow synced with musical energy
-    const aura = c.createRadialGradient(half, half, 8, half, half, 170 + this.energy * 60)
-    aura.addColorStop(0, theme.primaryHex)
+    // Vertical cathedral light column glowing softly through the center
+    const beam = c.createLinearGradient(0, 0, S, 0)
+    beam.addColorStop(0, "rgba(0,0,0,0)")
+    beam.addColorStop(0.35, "rgba(0,0,0,0)")
+    beam.addColorStop(0.5, theme.primaryHex)
+    beam.addColorStop(0.65, "rgba(0,0,0,0)")
+    beam.addColorStop(1, "rgba(0,0,0,0)")
+    c.globalAlpha = 0.09 + this.energy * 0.08
+    c.fillStyle = beam
+    c.fillRect(0, 0, S, S)
+
+    // Drifting dual-nebula aurora synced with the 4-chord harmony
+    const ox = Math.cos(this.pulsePhase * 0.3) * 62
+    const oy = Math.sin(this.pulsePhase * 0.24) * 48
+    const aura = c.createRadialGradient(half + ox, half + oy, 14, half + ox, half + oy, 235 + this.energy * 70)
+    aura.addColorStop(0, activeAuraColor)
     aura.addColorStop(1, "rgba(0,0,0,0)")
-    c.globalAlpha = 0.11 + this.energy * 0.16
+    c.globalAlpha = 0.22 + this.energy * 0.22
     c.fillStyle = aura
     c.fillRect(0, 0, S, S)
 
-    // Subtle harmonic coordinate grid
-    c.strokeStyle = theme.primaryHex
-    c.globalAlpha = 0.14
-    c.lineWidth = 1
-    for (let i = 1; i <= 5; i++) {
-      const p = (S / 6) * i
+    const aura2 = c.createRadialGradient(half - ox, half - oy, 10, half - ox, half - oy, 195)
+    aura2.addColorStop(0, theme.secondaryHex)
+    aura2.addColorStop(1, "rgba(0,0,0,0)")
+    c.globalAlpha = 0.14 + this.energy * 0.14
+    c.fillStyle = aura2
+    c.fillRect(0, 0, S, S)
+
+    // Expanding harmonic chord breath wave
+    if (this.chordWave > 0.02) {
+      const cwRadius = 42 + (1 - this.chordWave) * 235
+      c.globalAlpha = this.chordWave * 0.45
+      c.strokeStyle = activeAuraColor
+      c.lineWidth = 2.6
       c.beginPath()
-      c.moveTo(p, 18)
-      c.lineTo(p, S - 18)
-      c.moveTo(18, p)
-      c.lineTo(S - 18, p)
+      c.arc(half, half, cwRadius, 0, Math.PI * 2)
       c.stroke()
     }
 
-    // Twinkling ambient constellations
-    c.fillStyle = "#e2e8f0"
+    // Subtle sacred constellation star web
+    c.strokeStyle = activeAuraColor
+    c.lineWidth = 1
+    c.globalAlpha = 0.14 + this.energy * 0.09
+    c.beginPath()
+    for (const [i, j] of this.starLinks) {
+      c.moveTo(this.stars[i].x * S, this.stars[i].y * S)
+      c.lineTo(this.stars[j].x * S, this.stars[j].y * S)
+    }
+    c.stroke()
+
+    // Twinkling ambient stars
+    c.fillStyle = "#f1f5f9"
     for (const st of this.stars) {
-      c.globalAlpha = 0.18 + 0.25 * (0.5 + 0.5 * Math.sin(this.pulsePhase * 1.2 + st.ph))
+      c.globalAlpha = 0.26 + 0.36 * (0.5 + 0.5 * Math.sin(this.pulsePhase * 1.3 + st.ph))
       c.beginPath()
       c.arc(st.x * S, st.y * S, st.r, 0, Math.PI * 2)
       c.fill()
     }
 
-    // Concentric astrolabe harmonic rings
+    // Fine celestial compass circles & degree ticks
     for (let r = 1; r <= 3; r++) {
-      c.globalAlpha = 0.18 + 0.08 * Math.sin(this.pulsePhase + r) + this.energy * 0.1
-      c.strokeStyle = r === 2 ? theme.secondaryHex : theme.primaryHex
-      c.lineWidth = r === 1 ? 2 : 1.4
+      c.globalAlpha = 0.2 + 0.08 * Math.sin(this.pulsePhase + r) + this.energy * 0.12
+      c.strokeStyle = r === 2 ? activeAuraColor : theme.primaryHex
+      c.lineWidth = r === 1 ? 2.0 : 1.25
       c.beginPath()
-      c.arc(half, half, r * 62, 0, Math.PI * 2)
+      c.arc(half, half, r * 66, 0, Math.PI * 2)
       c.stroke()
     }
+    // Delicate compass crosshairs
+    c.strokeStyle = theme.primaryHex
+    c.globalAlpha = 0.12
+    c.lineWidth = 1
+    c.beginPath()
+    c.moveTo(half, 28)
+    c.lineTo(half, S - 28)
+    c.moveTo(28, half)
+    c.lineTo(S - 28, half)
+    c.stroke()
 
-    // 12-band symmetrical spectral mandala in the heart of the monument
+    // 12-band symmetrical spectral mandala in the heart of the sanctuary
     c.lineCap = "round"
-    c.lineWidth = 4.5
+    c.lineWidth = 4
     for (let i = 0; i < this.bands.length; i++) {
       const val = this.bands[i]
-      const a1 = (i / this.bands.length) * Math.PI * 2 + this.pulsePhase * 0.08
-      const inner = 26
-      const outer = inner + val * 86
-      c.globalAlpha = 0.28 + val * 0.68
-      c.strokeStyle = i % 3 === 0 ? theme.accentHex : i % 2 === 0 ? theme.primaryHex : theme.secondaryHex
+      const a1 = (i / this.bands.length) * Math.PI * 2 + this.pulsePhase * 0.09
+      const inner = 30
+      const outer = inner + val * 96
+      c.globalAlpha = 0.32 + val * 0.65
+      c.strokeStyle = i % 3 === 0 ? theme.accentHex : i % 2 === 0 ? activeAuraColor : theme.secondaryHex
       c.beginPath()
       c.moveTo(half + Math.cos(a1) * inner, half + Math.sin(a1) * inner)
       c.lineTo(half + Math.cos(a1) * outer, half + Math.sin(a1) * outer)
       c.stroke()
     }
 
-    // Vivid double-wave impact ripples
+    // Crisp double-wave impact ripples (kept cleanly inside the sanctuary)
     for (const rp of this.ripples) {
       const cx = rp.u * S
       const cy = rp.v * S
 
-      c.globalAlpha = Math.max(0, rp.alpha)
+      c.globalAlpha = Math.max(0, rp.alpha * 0.85)
       c.strokeStyle = rp.color
-      c.lineWidth = 3.5
+      c.lineWidth = 3.2
       c.beginPath()
       c.arc(cx, cy, rp.radius, 0, Math.PI * 2)
       c.stroke()
 
-      // Echo inner wave
       if (rp.radius > 22) {
-        c.globalAlpha = Math.max(0, rp.alpha * 0.5)
-        c.lineWidth = 1.8
+        c.globalAlpha = Math.max(0, rp.alpha * 0.45)
+        c.lineWidth = 1.6
         c.beginPath()
-        c.arc(cx, cy, rp.radius * 0.62, 0, Math.PI * 2)
+        c.arc(cx, cy, rp.radius * 0.6, 0, Math.PI * 2)
         c.stroke()
       }
 
-      // Luminous impact flash core
-      c.globalAlpha = Math.max(0, rp.alpha * 0.45)
+      c.globalAlpha = Math.max(0, rp.alpha * 0.42)
       c.fillStyle = rp.color
       c.beginPath()
-      c.arc(cx, cy, Math.max(4, rp.radius * 0.18), 0, Math.PI * 2)
+      c.arc(cx, cy, Math.max(4, rp.radius * 0.16), 0, Math.PI * 2)
       c.fill()
     }
     c.globalAlpha = 1
