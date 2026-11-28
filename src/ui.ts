@@ -1100,7 +1100,7 @@ export function attachStudioUI(
 
   const refresh = () => {
     const chordName = soundEngine.getCurrentChordName()
-    concertChordText.text = `♪ ${chordName} · ${MOOD_THEMES[engine.mood].label} · ${engine.emitter.bpm} BPM`
+    concertChordText.text = `• ${chordName} · ${MOOD_THEMES[engine.mood].label} · ${engine.emitter.bpm} BPM`
 
     if (engine.concertMode) {
       topHud.hide()
@@ -1138,7 +1138,7 @@ export function attachStudioUI(
     } else {
       const titlePart = engine.activeTitle || "Свободный синтез"
       if (engine.overdriveTimer > 0) {
-        sandboxHintText.text = `✦ РЕЗОНАНС СВЕРХНОВОЙ · ${titlePart}`
+        sandboxHintText.text = `• РЕЗОНАНС СВЕРХНОВОЙ · ${titlePart}`
         sandboxHintText.style({ color: "#fde047" })
       } else if (engine.conductorMode) {
         sandboxHintText.text = "Кисть: проведи пальцем — нарисуешь световой мост"
