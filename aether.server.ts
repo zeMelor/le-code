@@ -77,6 +77,22 @@ const SEED_SCULPTURES = [
       { id: "r1", kind: "ring", x: 0, y: 0.45, angle: 0, size: 1.0 },
     ]),
   },
+  {
+    title: "Квантовая Петля",
+    author: "calmgnom",
+    mood: "aether",
+    bpm: 88,
+    likes: 16,
+    emitterJson: JSON.stringify({ x: -2.0, y: 3.65, angle: -90, speed: 3.1, bpm: 88 }),
+    piecesJson: JSON.stringify([
+      { id: "pr1", kind: "prism", x: -1.85, y: 1.05, angle: -28, size: 1.15 },
+      { id: "rg1", kind: "ring", x: 0.25, y: 1.95, angle: 0, size: 1.0 },
+      { id: "pr2", kind: "prism", x: 1.85, y: -0.35, angle: 32, size: 1.15 },
+      { id: "ptA", kind: "portal", x: -1.4, y: -2.4, angle: 0, size: 1.0, pairId: "ptB", portalRole: "in" },
+      { id: "ptB", kind: "portal", x: -1.35, y: 2.85, angle: -110, size: 1.0, pairId: "ptA", portalRole: "out" },
+      { id: "bm1", kind: "bumper", x: 1.65, y: -2.55, angle: 0, size: 1.0 },
+    ]),
+  },
 ]
 
 const db = defineDb({ Creation }).seed(async (seedDb) => {
@@ -101,11 +117,13 @@ export interface CreationDto {
 
 export interface ComposedPieceDto {
   id: string
-  kind: "prism" | "bumper" | "well" | "splitter" | "ring"
+  kind: "prism" | "bumper" | "well" | "splitter" | "ring" | "portal"
   x: number
   y: number
   angle: number
   size: number
+  pairId?: string
+  portalRole?: "in" | "out"
 }
 
 export interface ComposedSculptureDto {
@@ -190,8 +208,28 @@ function proceduralSculpture(prompt: string): ComposedSculptureDto {
         : mood === "solar"
           ? 92 + (h % 18)
           : 96 + (h % 20)
-  const variant = h % 3
+  const wantsPortal = /портал|вечн|цикл|петл|время|червоточ|квант|бесконеч|portal|loop|infinity|quantum/.test(lower)
+  const variant = wantsPortal ? 3 : h % 4
   const title = clean.slice(0, 28)
+
+  if (variant === 3) {
+    return {
+      title,
+      poeticNote: "Замкнутый квантовый цикл: сфера бесконечно телепортируется сквозь порталы A↔B",
+      mood,
+      bpm,
+      emitter: { x: -2.0, y: 3.65, angle: -90, speed: 3.1, bpm },
+      pieces: [
+        { id: "ai1", kind: "prism", x: -1.85, y: 1.05, angle: -28, size: 1.15 },
+        { id: "ai2", kind: "ring", x: 0.25, y: 1.95, angle: 0, size: 1.0 },
+        { id: "ai3", kind: "prism", x: 1.85, y: -0.35, angle: 32, size: 1.15 },
+        { id: "ai4", kind: "portal", x: -1.4, y: -2.4, angle: 0, size: 1.0, pairId: "ai5", portalRole: "in" },
+        { id: "ai5", kind: "portal", x: -1.35, y: 2.85, angle: -110, size: 1.0, pairId: "ai4", portalRole: "out" },
+        { id: "ai6", kind: "bumper", x: 1.65, y: -2.55, angle: 0, size: 1.0 },
+      ],
+      source: "procedural",
+    }
+  }
 
   if (variant === 0) {
     return {
@@ -256,7 +294,7 @@ interface AiGeneratedSculpture {
   emitterX: number
   emitterAngle: number
   pieces: Array<{
-    kind: "prism" | "bumper" | "well" | "splitter" | "ring"
+    kind: "prism" | "bumper" | "well" | "splitter" | "ring" | "portal"
     x: number
     y: number
     angle: number
@@ -267,7 +305,7 @@ const AI_COMPOSER_SYSTEM = [
   "Ты композитор и архитектор 3D кинетических музыкальных скульптур AETHER.",
   "Сферы вылетают сверху из источника (emitterX в [-2.0..2.0], y=3.7, emitterAngle в [-102..-78], где -90 строго вниз, скорость 3.2, гравитация -5.6).",
   "Поле игры: x от -2.4 до 2.4, y от -2.7 до 2.4.",
-  "Модули: splitter (раздваивает поток влево/вправо, ставь прямо под источником на y=2.25), prism (хрустальная призма: слева x<0 ставь angle=-34..-38 чтобы отбивать к центру вправо; справа x>0 ставь angle=+34..+38 чтобы отбивать к центру влево), well (гравитационная астролябия), bumper (импульсный батут внизу y=-2.4..-1.8), ring (золотое кольцо гармонии).",
+  "Модули: splitter (раздваивает поток влево/вправо, ставь прямо под источником на y=2.25), prism (хрустальная призма: слева x<0 ставь angle=-34..-38 чтобы отбивать к центру вправо; справа x>0 ставь angle=+34..+38 чтобы отбивать к центру влево), well (гравитационная астролябия), bumper (импульсный батут внизу y=-2.4..-1.8), ring (золотое кольцо гармонии), portal (парные квантовые порталы — всегда ровно 2 штуки: первый внизу как вход, второй наверху с angle=-110..-70 как выход).",
   "Собери 6–7 модулей так, чтобы поток сфер ГАРАНТИРОВАННО попадал в первый модуль под источником (x рядом с emitterX) и запускал богатую непрерывную цепную реакцию отскоков и мелодий.",
   "Лады mood: aether (космос/синий/стекло), neon (киберпанк/ночь/фиолетовый/розовый), zen (природа/лес/дождь/зелёный/спокойствие), solar (закат/золото/тёплый свет/лампа/арфа).",
   "title (до 24 символов) и poeticNote (1 короткая законченная фраза до 56 символов) пиши поэтично по-русски.",
@@ -291,15 +329,17 @@ function sanitizeAiReply(
   const bpm = Math.round(clampNum(d.bpm, 76, 152))
   const emitterX = clampNum(d.emitterX, -2.0, 2.0)
   const emitterAngle = clampNum(d.emitterAngle, -102, -78)
-  const allowedKinds = new Set(["prism", "bumper", "well", "splitter", "ring"])
+  const allowedKinds = new Set(["prism", "bumper", "well", "splitter", "ring", "portal"])
 
-  const pieces: ComposedPieceDto[] = (Array.isArray(d.pieces) ? d.pieces : [])
+  const rawPieces: ComposedPieceDto[] = (Array.isArray(d.pieces) ? d.pieces : [])
     .filter((p) => p && allowedKinds.has(p.kind))
     .slice(0, 8)
     .map((p, idx) => {
       const px = Number(clampNum(p.x, -2.35, 2.35).toFixed(2))
-      const py = Number(clampNum(p.y, -2.75, 2.45).toFixed(2))
-      let ang = Math.round(clampNum(p.angle, -55, 55))
+      const py = Number(clampNum(p.y, -2.75, 2.85).toFixed(2))
+      let ang = p.kind === "portal"
+        ? Math.round(clampNum(p.angle, -180, 180))
+        : Math.round(clampNum(p.angle, -55, 55))
       // Gently ensure outer prisms bounce spheres inward toward the musical stage
       if (p.kind === "prism" && px < -1.1 && ang > 0) ang = -ang
       if (p.kind === "prism" && px > 1.1 && ang < 0) ang = -ang
@@ -312,6 +352,17 @@ function sanitizeAiReply(
         size: p.kind === "prism" ? 1.15 : 1.0,
       }
     })
+
+  // Ensure quantum portals are always linked in valid pairs (drop any stray unpaired portal)
+  const portals = rawPieces.filter((p) => p.kind === "portal")
+  for (let i = 0; i + 1 < portals.length; i += 2) {
+    portals[i].pairId = portals[i + 1].id
+    portals[i].portalRole = "in"
+    portals[i + 1].pairId = portals[i].id
+    portals[i + 1].portalRole = "out"
+  }
+  const strayPortalId = portals.length % 2 === 1 ? portals[portals.length - 1].id : null
+  const pieces = strayPortalId ? rawPieces.filter((p) => p.id !== strayPortalId) : rawPieces
 
   if (pieces.length < 3) {
     return proceduralSculpture(fallbackTitle)

@@ -546,7 +546,23 @@ export function attachStudioUI(
       engine.setConcertMode(true)
     })
 
+  // Sleek 3px Supernova Resonance Charge Bar (fills sky-blue -> glows radiant gold in Overdrive)
+  const resonanceFill = UIRow().style({
+    width: "0%",
+    height: 3,
+    borderRadius: 99,
+    backgroundColor: "#38bdf8",
+  })
+  const resonanceTrack = UIRow(resonanceFill).style({
+    width: "100%",
+    height: 3,
+    borderRadius: 99,
+    backgroundColor: "rgba(255, 255, 255, 0.08)",
+    overflow: "hidden",
+  })
+
   const bottomHud = UIWidget(
+    resonanceTrack,
     inspectorRow,
     paletteRow,
     UIRow(moodBtn, bpmBtn, gyroBtn, concertBtn, captureBtn, muteBtn).style({
@@ -1145,6 +1161,12 @@ export function attachStudioUI(
     bpmText.text = `${engine.emitter.bpm} BPM`
     gyroText.text = engine.gyroEnabled ? "Гиро*" : "Гиро"
     gyroText.style({ color: engine.gyroEnabled ? "#fde047" : "#cbd5e1" })
+
+    const resPct = Math.round(engine.getSupernovaProgress() * 100)
+    resonanceFill.style({
+      width: `${resPct}%`,
+      backgroundColor: engine.overdriveTimer > 0 ? "#fde047" : theme.primaryHex,
+    })
 
     const sel = engine.getSelectedPiece()
     if (sel && !sel.locked) {

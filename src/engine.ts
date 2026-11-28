@@ -166,6 +166,9 @@ export class AetherEngine {
   private lightBridges: LightBridgeActor[] = []
   private nextBridgeSeq = 1
   private lastOverdriveBloom = -1
+  private portalTethers = new Map<string, { mesh: Mesh; len: number }>()
+  private portalTetherMat: Material | null = null
+  private lastNotifiedResonance = -1
 
   private flashLights: Light[] = []
   private flashTimers = [0, 0]
@@ -452,7 +455,9 @@ export class AetherEngine {
 
     this.clearSpheres()
     this.clearLightBridges()
+    this.clearPortalTethers()
     this.pieceVisuals.clear()
+    this.portalTetherMat = null
     this.previewDots = []
     this.burstPool = []
     this.shockwaves = []
@@ -1285,6 +1290,7 @@ export class AetherEngine {
       if (this.worldRoot) {
         this.pieceVisuals.set(gateA.id, this.createPieceVisual(gateA))
         this.pieceVisuals.set(gateB.id, this.createPieceVisual(gateB))
+        this.syncPortalTethers()
         this.refreshSelectionRings()
         this.updatePreviewDots()
       }
@@ -1364,6 +1370,7 @@ export class AetherEngine {
     }
     this.pieces = this.pieces.filter((item) => !idsToDelete.has(item.id))
     this.selectedPieceId = null
+    this.syncPortalTethers()
     this.updatePreviewDots()
     soundEngine.playUiTick()
     this.callbacks.onStateChange?.()
@@ -1384,6 +1391,70 @@ export class AetherEngine {
     this.updatePreviewDots()
   }
 
+  private clearPortalTethers(): void {
+    for (const entry of this.portalTethers.values()) {
+      entry.mesh.destroy()
+    }
+    this.portalTethers.clear()
+  }
+
+  private syncPortalTethers(): void {
+    if (!this.worldRoot) {
+      this.clearPortalTethers()
+      return
+    }
+    if (!this.portalTetherMat) {
+      this.portalTetherMat = Material.lit({
+        color: "#67e8f9",
+        roughness: 0.1,
+        metallic: 0.4,
+        emissive: [0.65, 1.85, 2.35],
+      })
+    }
+
+    const activeKeys = new Set<string>()
+    for (const p of this.pieces) {
+      if (p.kind !== "portal" || !p.pairId) continue
+      const partner = this.pieces.find((q) => q.id === p.pairId && q.kind === "portal")
+      if (!partner) continue
+      const key = p.id < partner.id ? `${p.id}|${partner.id}` : `${partner.id}|${p.id}`
+      if (activeKeys.has(key)) continue
+      activeKeys.add(key)
+
+      const dx = partner.x - p.x
+      const dy = partner.y - p.y
+      const dist = Math.hypot(dx, dy)
+      const tetherLen = Math.max(0.08, dist - 0.88)
+      const mx = (p.x + partner.x) * 0.5
+      const my = (p.y + partner.y) * 0.5
+      const angle = Math.atan2(dy, dx) * RAD2DEG
+
+      let entry = this.portalTethers.get(key)
+      if (!entry) {
+        const mesh = Mesh.box({
+          size: [1, 0.014, 0.014],
+          material: this.portalTetherMat,
+          position: [mx, my, -0.18],
+        })
+        this.worldRoot.add(mesh)
+        entry = { mesh, len: tetherLen }
+        this.portalTethers.set(key, entry)
+      }
+      entry.len = tetherLen
+      entry.mesh.position = [mx, my, -0.18]
+      entry.mesh.eulerAngles = [0, 0, angle]
+      entry.mesh.scale = [tetherLen, 1, 1]
+      entry.mesh.visible = dist > 0.96
+    }
+
+    for (const [key, entry] of this.portalTethers.entries()) {
+      if (!activeKeys.has(key)) {
+        entry.mesh.destroy()
+        this.portalTethers.delete(key)
+      }
+    }
+  }
+
   private rebuildAllPieces(): void {
     for (const vis of this.pieceVisuals.values()) {
       vis.root.destroy()
@@ -1394,6 +1465,7 @@ export class AetherEngine {
       const vis = this.createPieceVisual(spec)
       this.pieceVisuals.set(spec.id, vis)
     }
+    this.syncPortalTethers()
     this.refreshSelectionRings()
   }
 
@@ -1891,15 +1963,33 @@ export class AetherEngine {
     beam.mesh.visible = true
   }
 
+  getSupernovaProgress(): number {
+    if (this.overdriveTimer > 0) {
+      return Math.max(0, Math.min(1, this.overdriveTimer / 6.5))
+    }
+    return Math.max(0, Math.min(1, this.resonanceCharge))
+  }
+
+  private notifyResonanceIfChanged(): void {
+    const bucket = Math.round(this.getSupernovaProgress() * 20)
+    if (bucket !== this.lastNotifiedResonance) {
+      this.lastNotifiedResonance = bucket
+      this.callbacks.onStateChange?.()
+    }
+  }
+
   private addResonance(amount: number): void {
     if (this.overdriveTimer > 0) return
     this.resonanceCharge = Math.min(1, this.resonanceCharge + amount)
     if (this.resonanceCharge >= 1) {
       this.resonanceCharge = 0
       this.overdriveTimer = 6.5
+      this.lastNotifiedResonance = 20
       device.vibrate("success")
       this.triggerVisualImpact(0, -0.15, 0.95, "#fde047", "ring")
       this.callbacks.onStateChange?.()
+    } else {
+      this.notifyResonanceIfChanged()
     }
   }
 
@@ -2008,12 +2098,20 @@ export class AetherEngine {
     if (this.overdriveTimer > 0) {
       this.overdriveTimer = Math.max(0, this.overdriveTimer - dt)
       if (this.overdriveTimer === 0 && wasOverdrive) {
+        this.lastNotifiedResonance = 0
         this.callbacks.onStateChange?.()
+      } else {
+        this.notifyResonanceIfChanged()
       }
     } else if (this.resonanceCharge > 0) {
       this.resonanceCharge = Math.max(0, this.resonanceCharge - dt * 0.055)
+      this.notifyResonanceIfChanged()
     }
     const odRatio = Math.min(1, this.overdriveTimer / 1.5)
+    for (const entry of this.portalTethers.values()) {
+      const pulse = 0.85 + Math.sin(this.timeAccum * 4.4) * 0.25 + odRatio * 0.55
+      entry.mesh.scale = [entry.len, pulse, pulse]
+    }
     if (!this.inAR) {
       this.resonator.setOverdrive(odRatio)
       const targetBloom = Number((0.46 + odRatio * 0.12).toFixed(2))
@@ -2673,6 +2771,9 @@ export class AetherEngine {
             targetVis.spec.x = nx
             targetVis.spec.y = ny
             targetVis.root.position = [nx, ny, 0]
+            if (targetVis.spec.kind === "portal") {
+              this.syncPortalTethers()
+            }
             this.updatePreviewDots()
           },
         })
