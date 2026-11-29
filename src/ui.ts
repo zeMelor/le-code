@@ -88,14 +88,17 @@ export function attachStudioUI(
   engine: AetherEngine,
   onEnterAR: () => void,
 ): AetherUIHandle {
-  // --- Top Row 1: Mode Switcher (ИГРА | ГЕН | СВОБОДА) + Platform Actions (AI · AR · Галерея) ---
-  const modeHarmonyLabel = UIText("ИГРА").style({ color: C_DARK, fontSize: 10.5, fontWeight: 800, letterSpacing: 0.4 })
+  // --- Top Row 1: Full-Width 3-Tab Mode Switcher (ИГРА | ГЕНЕРАТОР | СВОБОДА) — NEVER clips on Android! ---
+  const modeHarmonyLabel = UIText("ИГРА").style({ color: C_DARK, fontSize: 11, fontWeight: 800, letterSpacing: 0.4 })
   const modeHarmonyBtn = UIButton(modeHarmonyLabel)
     .style({
-      paddingVertical: 5,
-      paddingHorizontal: 9,
+      flex: 1,
+      paddingVertical: 6,
+      paddingHorizontal: 6,
       borderRadius: 8,
       backgroundColor: C_INK,
+      justifyContent: "center",
+      alignItems: "center",
       $pressed: { opacity: 0.8 },
     })
     .named("mode-harmony")
@@ -105,13 +108,16 @@ export function attachStudioUI(
       engine.loadHarmonyLevel(engine.levelIndex)
     })
 
-  const modeGenLabel = UIText("ГЕН").style({ color: C_MUTED, fontSize: 10.5, fontWeight: 700, letterSpacing: 0.4 })
+  const modeGenLabel = UIText("ГЕНЕРАТОР").style({ color: "#b6becf", fontSize: 11, fontWeight: 700, letterSpacing: 0.3 })
   const modeGenBtn = UIButton(modeGenLabel)
     .style({
-      paddingVertical: 5,
-      paddingHorizontal: 9,
+      flex: 1,
+      paddingVertical: 6,
+      paddingHorizontal: 6,
       borderRadius: 8,
       backgroundColor: "transparent",
+      justifyContent: "center",
+      alignItems: "center",
       $pressed: { opacity: 0.8 },
     })
     .named("mode-generator")
@@ -123,13 +129,16 @@ export function attachStudioUI(
       }
     })
 
-  const modeSandboxLabel = UIText("СВОБОДА").style({ color: C_MUTED, fontSize: 10.5, fontWeight: 700, letterSpacing: 0.3 })
+  const modeSandboxLabel = UIText("СВОБОДА").style({ color: "#b6becf", fontSize: 11, fontWeight: 700, letterSpacing: 0.3 })
   const modeSandboxBtn = UIButton(modeSandboxLabel)
     .style({
-      paddingVertical: 5,
-      paddingHorizontal: 8,
+      flex: 1,
+      paddingVertical: 6,
+      paddingHorizontal: 6,
       borderRadius: 8,
       backgroundColor: "transparent",
+      justifyContent: "center",
+      alignItems: "center",
       $pressed: { opacity: 0.8 },
     })
     .named("mode-sandbox")
@@ -141,15 +150,18 @@ export function attachStudioUI(
       }
     })
 
-  const makeTopAction = (label: string, name: string, onTap: () => void) =>
-    UIButton(UIText(label).style({ color: C_INK, fontSize: 10.5, fontWeight: 700 }))
+  const makePlatformAction = (label: string, name: string, onTap: () => void) =>
+    UIButton(UIText(label).style({ color: C_INK, fontSize: 10, fontWeight: 700 }))
       .style({
+        flex: 1,
         paddingVertical: 5,
-        paddingHorizontal: 8,
-        borderRadius: 8,
+        paddingHorizontal: 4,
+        borderRadius: 7,
         backgroundColor: C_SURFACE,
         borderWidth: 1,
         borderColor: C_BORDER,
+        justifyContent: "center",
+        alignItems: "center",
         $pressed: { opacity: 0.75 },
       })
       .named(name)
@@ -158,26 +170,16 @@ export function attachStudioUI(
         onTap()
       })
 
-  const aiBtn = makeTopAction("AI", "btn-ai", () => aiModal.show())
-  const arBtn = makeTopAction("AR", "btn-ar", () => onEnterAR())
-  const galleryBtn = makeTopAction("Галерея", "btn-gallery", () => openGallery())
+  const aiBtn = makePlatformAction("AI", "btn-ai", () => aiModal.show())
+  const arBtn = makePlatformAction("AR", "btn-ar", () => onEnterAR())
+  const galleryBtn = makePlatformAction("Галерея", "btn-gallery", () => openGallery())
 
-  const topRowMain = UIRow(
-    UIRow(modeHarmonyBtn, modeGenBtn, modeSandboxBtn).style({
-      backgroundColor: "rgba(255, 255, 255, 0.04)",
-      borderRadius: 10,
-      padding: 2,
-      borderWidth: 1,
-      borderColor: C_BORDER,
-      gap: 1,
-    }),
-    UIRow(aiBtn, arBtn, galleryBtn).style({ alignItems: "center", gap: 4 }),
-  ).style({
-    justifyContent: "space-between",
+  const topRowMain = UIRow(modeHarmonyBtn, modeGenBtn, modeSandboxBtn).style({
+    width: "100%",
     alignItems: "center",
-    paddingVertical: 4,
-    paddingHorizontal: 6,
-    borderRadius: 12,
+    padding: 3,
+    gap: 3,
+    borderRadius: 11,
     backgroundColor: C_BG,
     backdropBlur: HUD_BAR_BLUR,
     borderWidth: 1,
@@ -421,15 +423,18 @@ export function attachStudioUI(
   }> = []
 
   const makePresetBtn = (idx: number, label: string) => {
-    const lbl = UIText(label).style({ color: C_MUTED, fontSize: 10, fontWeight: 700 })
+    const lbl = UIText(label).style({ color: C_MUTED, fontSize: 9.5, fontWeight: 700 })
     const btn = UIButton(lbl)
       .style({
-        paddingVertical: 4,
-        paddingHorizontal: 7,
+        flex: label.length >= 7 ? 1.35 : 1,
+        paddingVertical: 5,
+        paddingHorizontal: 2,
         borderRadius: 7,
         backgroundColor: "transparent",
         borderWidth: 1,
         borderColor: "transparent",
+        justifyContent: "center",
+        alignItems: "center",
         $pressed: { opacity: 0.75 },
       })
       .named(`preset-${idx}`)
@@ -441,15 +446,18 @@ export function attachStudioUI(
     return btn
   }
 
-  const clearBtnLabel = UIText("Чисто").style({ color: C_MUTED, fontSize: 10, fontWeight: 600 })
+  const clearBtnLabel = UIText("Чисто").style({ color: C_MUTED, fontSize: 9.5, fontWeight: 600 })
   const clearBtn = UIButton(clearBtnLabel)
     .style({
-      paddingVertical: 4,
-      paddingHorizontal: 7,
+      flex: 1,
+      paddingVertical: 5,
+      paddingHorizontal: 2,
       borderRadius: 7,
       backgroundColor: "transparent",
       borderWidth: 1,
       borderColor: "transparent",
+      justifyContent: "center",
+      alignItems: "center",
       $pressed: { opacity: 0.75 },
     })
     .named("btn-clear")
@@ -467,12 +475,11 @@ export function attachStudioUI(
     clearBtn,
   ).style({
     display: "none",
-    gap: 4,
-    justifyContent: "center",
+    width: "100%",
+    gap: 3,
     alignItems: "center",
-    flexWrap: "wrap",
-    paddingVertical: 5,
-    paddingHorizontal: 6,
+    paddingVertical: 4,
+    paddingHorizontal: 5,
     borderRadius: 11,
     backgroundColor: C_BG,
     backdropBlur: HUD_BLUR,
@@ -660,18 +667,21 @@ export function attachStudioUI(
     flexWrap: "wrap",
   })
 
-  // --- Bottom Utility Row (slim monochrome chips) ---
+  // --- Bottom Utility Rows (2 balanced full-width rows — ZERO clipping/orphan-wrap on Android!) ---
   const makeUtilStyle = () => ({
-    paddingVertical: 4,
-    paddingHorizontal: 5.5,
+    flex: 1,
+    paddingVertical: 5,
+    paddingHorizontal: 4,
     borderRadius: 7,
     backgroundColor: C_SURFACE,
     borderWidth: 1,
     borderColor: C_BORDER,
+    justifyContent: "center" as const,
+    alignItems: "center" as const,
     $pressed: { opacity: 0.75 },
   })
 
-  const moodBtnText = UIText("Эфир").style({ color: C_INK, fontSize: 9.5, fontWeight: 700 })
+  const moodBtnText = UIText("Эфир").style({ color: C_INK, fontSize: 10, fontWeight: 700 })
   const moodBtn = UIButton(moodBtnText)
     .style(makeUtilStyle())
     .named("btn-mood")
@@ -683,17 +693,20 @@ export function attachStudioUI(
 
   const instBtnText = UIText(INSTRUMENT_LABELS[soundEngine.instrument]).style({
     color: C_INK,
-    fontSize: 9.5,
+    fontSize: 10,
     fontWeight: 700,
   })
   const instBtn = UIButton(instBtnText)
     .style({
-      paddingVertical: 4,
-      paddingHorizontal: 6,
+      flex: 1.2,
+      paddingVertical: 5,
+      paddingHorizontal: 5,
       borderRadius: 7,
       backgroundColor: C_SURFACE_HI,
       borderWidth: 1,
       borderColor: C_BORDER_HI,
+      justifyContent: "center",
+      alignItems: "center",
       $pressed: { opacity: 0.75 },
     })
     .named("btn-instrument")
@@ -705,7 +718,7 @@ export function attachStudioUI(
       concertChordText.text = `Концерт · ${INSTRUMENT_LABELS[next]} · ${engine.emitter.bpm} BPM`
     })
 
-  const zoomBtnText = UIText("Зум").style({ color: C_MUTED, fontSize: 9.5, fontWeight: 700 })
+  const zoomBtnText = UIText("Зум").style({ color: C_INK, fontSize: 10, fontWeight: 700 })
   const zoomBtn = UIButton(zoomBtnText)
     .style({
       ...makeUtilStyle(),
@@ -717,7 +730,7 @@ export function attachStudioUI(
       engine.toggleCameraZoom()
     })
 
-  const bpmText = UIText("88 BPM").style({ color: C_MUTED, fontSize: 9.5, fontWeight: 700 })
+  const bpmText = UIText("88 BPM").style({ color: C_INK, fontSize: 10, fontWeight: 700 })
   const bpmBtn = UIButton(bpmText)
     .style(makeUtilStyle())
     .named("btn-bpm")
@@ -726,7 +739,7 @@ export function attachStudioUI(
       engine.cycleBpm()
     })
 
-  const gyroText = UIText("Гиро").style({ color: C_MUTED, fontSize: 9.5, fontWeight: 600 })
+  const gyroText = UIText("Гиро").style({ color: C_MUTED, fontSize: 10, fontWeight: 600 })
   const gyroBtn = UIButton(gyroText)
     .style(makeUtilStyle())
     .named("btn-gyro")
@@ -735,7 +748,7 @@ export function attachStudioUI(
       void engine.toggleGyro()
     })
 
-  const concertBtn = UIButton(UIText("Концерт").style({ color: C_MUTED, fontSize: 9.5, fontWeight: 600 }))
+  const concertBtn = UIButton(UIText("Концерт").style({ color: C_MUTED, fontSize: 10, fontWeight: 600 }))
     .style(makeUtilStyle())
     .named("btn-concert")
     .onClick(() => {
@@ -743,14 +756,14 @@ export function attachStudioUI(
       engine.setConcertMode(true)
     })
 
-  const captureBtn = UIButton(UIText("Фото").style({ color: C_MUTED, fontSize: 9.5, fontWeight: 600 }))
+  const captureBtn = UIButton(UIText("Фото").style({ color: C_MUTED, fontSize: 10, fontWeight: 600 }))
     .style(makeUtilStyle())
     .named("btn-capture")
     .onClick(() => {
       void engine.captureAndShare()
     })
 
-  const muteLabel = UIText("Звук").style({ color: C_MUTED, fontSize: 9.5, fontWeight: 600 })
+  const muteLabel = UIText("Звук").style({ color: C_MUTED, fontSize: 10, fontWeight: 600 })
   const muteBtn = UIButton(muteLabel)
     .style(makeUtilStyle())
     .named("btn-mute")
@@ -775,17 +788,27 @@ export function attachStudioUI(
     overflow: "hidden",
   })
 
+  // Row A: Sound & Camera controls (4-5 equal cells -> guaranteed 1 clean line!)
+  const soundUtilRow = UIRow(instBtn, moodBtn, zoomBtn, bpmBtn, gyroBtn, muteBtn).style({
+    width: "100%",
+    gap: 4,
+    alignItems: "center",
+  })
+
+  // Row B: Platform & Studio features (5 equal cells -> AI, AR, Галерея, Концерт, Фото ALWAYS visible!)
+  const platformUtilRow = UIRow(aiBtn, arBtn, galleryBtn, concertBtn, captureBtn).style({
+    width: "100%",
+    gap: 4,
+    alignItems: "center",
+  })
+
   const bottomHud = UIWidget(
     resonanceTrack,
     inspectorRow,
     puzzleActionRow,
     paletteRow,
-    UIRow(instBtn, moodBtn, zoomBtn, bpmBtn, gyroBtn, concertBtn, captureBtn, muteBtn).style({
-      gap: 3,
-      justifyContent: "center",
-      alignItems: "center",
-      flexWrap: "wrap",
-    }),
+    soundUtilRow,
+    platformUtilRow,
   )
     .style({
       bottom: "safe-bottom",
@@ -1392,11 +1415,11 @@ export function attachStudioUI(
     if (mode !== lastMode) {
       lastMode = mode
       modeHarmonyBtn.style({ backgroundColor: isHarmony ? C_INK : "transparent" })
-      modeHarmonyLabel.style({ color: isHarmony ? C_DARK : C_MUTED })
+      modeHarmonyLabel.style({ color: isHarmony ? C_DARK : "#b6becf" })
       modeGenBtn.style({ backgroundColor: isGen ? C_INK : "transparent" })
-      modeGenLabel.style({ color: isGen ? C_DARK : C_MUTED })
+      modeGenLabel.style({ color: isGen ? C_DARK : "#b6becf" })
       modeSandboxBtn.style({ backgroundColor: isSandbox ? C_INK : "transparent" })
-      modeSandboxLabel.style({ color: isSandbox ? C_DARK : C_MUTED })
+      modeSandboxLabel.style({ color: isSandbox ? C_DARK : "#b6becf" })
 
       harmonyBar.style({ display: isHarmony ? "flex" : "none" })
       generatorBar.style({ display: isGen ? "flex" : "none" })

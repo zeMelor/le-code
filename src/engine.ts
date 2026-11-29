@@ -2306,9 +2306,6 @@ export class AetherEngine {
   rotateSelected(deltaDeg: number): void {
     const p = this.getSelectedPiece()
     if (!p || p.locked) return
-    if (this.isPlannedRule() && this.attemptPhase === "running") {
-      this.resetAttempt(true)
-    }
     p.angle = ((p.angle + deltaDeg + 180) % 360) - 180
     if (p.angle < -180) p.angle += 360
     const vis = this.pieceVisuals.get(p.id)
@@ -3819,9 +3816,6 @@ export class AetherEngine {
           const hx = selVis.spec.x + Math.cos(rad) * offset
           const hy = selVis.spec.y + Math.sin(rad) * offset
           if (Math.hypot(wx - hx, wy - hy) < 0.52 * grabScale) {
-            if (this.isPlannedRule() && this.attemptPhase === "running") {
-              this.resetAttempt(true)
-            }
             let lastStep = Math.round(selVis.spec.angle / 10)
             let lastPreviewAt = 0
             ev.track({
@@ -3926,9 +3920,6 @@ export class AetherEngine {
       }
 
       if (picked) {
-        if (this.isPlannedRule() && this.attemptPhase === "running") {
-          this.resetAttempt(true)
-        }
         const targetVis = picked
         const grabOffsetX = targetVis.spec.x - wx
         const grabOffsetY = targetVis.spec.y - wy
