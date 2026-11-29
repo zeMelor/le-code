@@ -1,5 +1,17 @@
 export type MoodId = "aether" | "neon" | "zen" | "solar"
 
+export type InstrumentId = "piano" | "guitar" | "harp" | "synth" | "bell"
+
+export const INSTRUMENT_ORDER: InstrumentId[] = ["piano", "guitar", "harp", "synth", "bell"]
+
+export const INSTRUMENT_LABELS: Record<InstrumentId, string> = {
+  piano: "Пианино",
+  guitar: "Гитара",
+  harp: "Арфа",
+  synth: "Синт",
+  bell: "Колокол",
+}
+
 export type PieceKind = "prism" | "bumper" | "well" | "splitter" | "ring" | "wall" | "portal"
 
 export type GameMode = "harmony" | "generator" | "sandbox"

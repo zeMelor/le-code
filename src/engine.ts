@@ -2996,6 +2996,7 @@ export class AetherEngine {
     }
 
     if (!this.paused) {
+      soundEngine.tick(dt, this.emitter.bpm)
       let gx = 0
       let gy = BASE_GRAVITY_Y
       if (this.gyroEnabled && device.motion.enabled) {

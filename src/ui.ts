@@ -12,9 +12,11 @@ import { HARMONY_LEVELS, SANDBOX_PRESETS } from "./levels"
 import { PERF } from "./perf"
 import { soundEngine } from "./sound"
 import {
+  INSTRUMENT_LABELS,
   MOOD_THEMES,
   type EmitterSpec,
   type GameMode,
+  type InstrumentId,
   type MoodId,
   type PieceKind,
   type PieceSpec,
@@ -643,7 +645,7 @@ export function attachStudioUI(
   // --- Bottom Utility Row (slim monochrome chips) ---
   const makeUtilStyle = () => ({
     paddingVertical: 4,
-    paddingHorizontal: 7,
+    paddingHorizontal: 5.5,
     borderRadius: 7,
     backgroundColor: C_SURFACE,
     borderWidth: 1,
@@ -651,7 +653,7 @@ export function attachStudioUI(
     $pressed: { opacity: 0.75 },
   })
 
-  const moodBtnText = UIText("• Эфир").style({ color: C_INK, fontSize: 10, fontWeight: 700 })
+  const moodBtnText = UIText("Эфир").style({ color: C_INK, fontSize: 9.5, fontWeight: 700 })
   const moodBtn = UIButton(moodBtnText)
     .style(makeUtilStyle())
     .named("btn-mood")
@@ -661,7 +663,31 @@ export function attachStudioUI(
       engine.setMood(MOOD_ORDER[nextIdx], true)
     })
 
-  const zoomBtnText = UIText("Зум").style({ color: C_MUTED, fontSize: 10, fontWeight: 700 })
+  const instBtnText = UIText(INSTRUMENT_LABELS[soundEngine.instrument]).style({
+    color: C_GOLD,
+    fontSize: 9.5,
+    fontWeight: 700,
+  })
+  const instBtn = UIButton(instBtnText)
+    .style({
+      paddingVertical: 4,
+      paddingHorizontal: 6,
+      borderRadius: 7,
+      backgroundColor: C_GOLD_DIM,
+      borderWidth: 1,
+      borderColor: C_GOLD_BORDER,
+      $pressed: { opacity: 0.75 },
+    })
+    .named("btn-instrument")
+    .onClick(() => {
+      soundEngine.playUiTick()
+      const next = soundEngine.cycleInstrument()
+      instBtnText.text = INSTRUMENT_LABELS[next]
+      lastInstrument = next
+      concertChordText.text = `Концерт · ${INSTRUMENT_LABELS[next]} · ${engine.emitter.bpm} BPM`
+    })
+
+  const zoomBtnText = UIText("Зум").style({ color: C_MUTED, fontSize: 9.5, fontWeight: 700 })
   const zoomBtn = UIButton(zoomBtnText)
     .style({
       ...makeUtilStyle(),
@@ -673,7 +699,7 @@ export function attachStudioUI(
       engine.toggleCameraZoom()
     })
 
-  const bpmText = UIText("88 BPM").style({ color: C_MUTED, fontSize: 10, fontWeight: 700 })
+  const bpmText = UIText("88 BPM").style({ color: C_MUTED, fontSize: 9.5, fontWeight: 700 })
   const bpmBtn = UIButton(bpmText)
     .style(makeUtilStyle())
     .named("btn-bpm")
@@ -682,7 +708,7 @@ export function attachStudioUI(
       engine.cycleBpm()
     })
 
-  const gyroText = UIText("Гиро").style({ color: C_MUTED, fontSize: 10, fontWeight: 600 })
+  const gyroText = UIText("Гиро").style({ color: C_MUTED, fontSize: 9.5, fontWeight: 600 })
   const gyroBtn = UIButton(gyroText)
     .style(makeUtilStyle())
     .named("btn-gyro")
@@ -691,7 +717,7 @@ export function attachStudioUI(
       void engine.toggleGyro()
     })
 
-  const concertBtn = UIButton(UIText("Концерт").style({ color: C_MUTED, fontSize: 10, fontWeight: 600 }))
+  const concertBtn = UIButton(UIText("Концерт").style({ color: C_MUTED, fontSize: 9.5, fontWeight: 600 }))
     .style(makeUtilStyle())
     .named("btn-concert")
     .onClick(() => {
@@ -699,14 +725,14 @@ export function attachStudioUI(
       engine.setConcertMode(true)
     })
 
-  const captureBtn = UIButton(UIText("Фото").style({ color: C_MUTED, fontSize: 10, fontWeight: 600 }))
+  const captureBtn = UIButton(UIText("Фото").style({ color: C_MUTED, fontSize: 9.5, fontWeight: 600 }))
     .style(makeUtilStyle())
     .named("btn-capture")
     .onClick(() => {
       void engine.captureAndShare()
     })
 
-  const muteLabel = UIText("Звук").style({ color: C_MUTED, fontSize: 10, fontWeight: 600 })
+  const muteLabel = UIText("Звук").style({ color: C_MUTED, fontSize: 9.5, fontWeight: 600 })
   const muteBtn = UIButton(muteLabel)
     .style(makeUtilStyle())
     .named("btn-mute")
@@ -736,8 +762,8 @@ export function attachStudioUI(
     inspectorRow,
     puzzleActionRow,
     paletteRow,
-    UIRow(moodBtn, zoomBtn, bpmBtn, gyroBtn, concertBtn, captureBtn, muteBtn).style({
-      gap: 4,
+    UIRow(instBtn, moodBtn, zoomBtn, bpmBtn, gyroBtn, concertBtn, captureBtn, muteBtn).style({
+      gap: 3,
       justifyContent: "center",
       alignItems: "center",
       flexWrap: "wrap",
@@ -1269,6 +1295,7 @@ export function attachStudioUI(
   let lastConcertMode: boolean | null = null
   let lastMode: GameMode | null = null
   let lastMood: MoodId | null = null
+  let lastInstrument: InstrumentId | null = null
   let lastBpm = -1
   let lastConductor: boolean | null = null
   let lastGyro: boolean | null = null
@@ -1457,7 +1484,11 @@ export function attachStudioUI(
 
     if (engine.mood !== lastMood) {
       lastMood = engine.mood
-      moodBtnText.text = `• ${theme.label}`
+      moodBtnText.text = theme.label
+    }
+    if (soundEngine.instrument !== lastInstrument) {
+      lastInstrument = soundEngine.instrument
+      instBtnText.text = INSTRUMENT_LABELS[soundEngine.instrument]
     }
     if (engine.emitter.bpm !== lastBpm) {
       lastBpm = engine.emitter.bpm
@@ -1603,11 +1634,10 @@ export function attachArUI(
           soundEngine.playUiTick()
           arScene.placeRoot()
         }),
-        makeArBtn("Лад", "btn-ar-mood", false, () => {
+        makeArBtn(INSTRUMENT_LABELS[soundEngine.instrument], "btn-ar-inst", false, () => {
           soundEngine.playUiTick()
-          const nextIdx = (MOOD_ORDER.indexOf(engine.mood) + 1) % MOOD_ORDER.length
-          engine.setMood(MOOD_ORDER[nextIdx], true)
-          toast(MOOD_THEMES[engine.mood].label)
+          const next = soundEngine.cycleInstrument()
+          toast(INSTRUMENT_LABELS[next])
         }),
         makeArBtn("← В 3D", "btn-exit-ar", false, () => {
           soundEngine.playUiTick()

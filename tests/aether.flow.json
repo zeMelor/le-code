@@ -91,21 +91,33 @@
       }
     },
     {
-      "tap": "btn-mood",
+      "tap": "btn-instrument",
       "expect": {
-        "text": "• Неон"
+        "text": "Гитара"
+      }
+    },
+    {
+      "tap": "btn-instrument",
+      "expect": {
+        "text": "Арфа"
       }
     },
     {
       "tap": "btn-mood",
       "expect": {
-        "text": "• Дзен"
+        "text": "Неон"
       }
     },
     {
       "tap": "btn-mood",
       "expect": {
-        "text": "• Солярис"
+        "text": "Дзен"
+      }
+    },
+    {
+      "tap": "btn-mood",
+      "expect": {
+        "text": "Солярис"
       }
     },
     {
