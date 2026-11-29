@@ -210,7 +210,94 @@ export function createBumperDrumGeometry(radius: number, halfDepth = 0.14, sides
   return computeFlatNormalsAndPack(tris)
 }
 
+/** Low-poly smooth UV sphere (avoids Filament's 32x32=2048-tri default Mesh.sphere). */
+export function createSphereGeometry(radius: number, segW = 16, segH = 12): Geometry {
+  const vCount = (segW + 1) * (segH + 1)
+  const verts = new Float32Array(vCount * 3)
+  const norms = new Float32Array(vCount * 3)
+  const uvs = new Float32Array(vCount * 2)
+  const indices = new Uint16Array(segW * segH * 6)
+
+  let vi = 0
+  let ui = 0
+  for (let y = 0; y <= segH; y++) {
+    const v = y / segH
+    const theta = v * Math.PI
+    const st = Math.sin(theta)
+    const ct = Math.cos(theta)
+    for (let x = 0; x <= segW; x++) {
+      const u = x / segW
+      const phi = u * Math.PI * 2
+      const nx = -Math.cos(phi) * st
+      const ny = ct
+      const nz = Math.sin(phi) * st
+      verts[vi] = nx * radius
+      verts[vi + 1] = ny * radius
+      verts[vi + 2] = nz * radius
+      norms[vi] = nx
+      norms[vi + 1] = ny
+      norms[vi + 2] = nz
+      vi += 3
+      uvs[ui] = u
+      uvs[ui + 1] = v
+      ui += 2
+    }
+  }
+
+  let ii = 0
+  const stride = segW + 1
+  for (let y = 0; y < segH; y++) {
+    for (let x = 0; x < segW; x++) {
+      const a = y * stride + x
+      const b = (y + 1) * stride + x
+      const c = (y + 1) * stride + (x + 1)
+      const d = y * stride + (x + 1)
+      indices[ii++] = a
+      indices[ii++] = b
+      indices[ii++] = d
+      indices[ii++] = b
+      indices[ii++] = c
+      indices[ii++] = d
+    }
+  }
+
+  return new Geometry(verts, norms, indices, uvs)
+}
+
 // Cached geometry singletons so repeated spawns/rebuilds reuse GPU buffers cleanly
+const sphereCache = new Map<string, Geometry>()
+export function getCachedSphere(radius: number, segW = 16, segH = 12): Geometry {
+  const key = `${radius.toFixed(3)}_${segW}_${segH}`
+  let g = sphereCache.get(key)
+  if (!g) {
+    g = createSphereGeometry(radius, segW, segH)
+    sphereCache.set(key, g)
+  }
+  return g
+}
+
+const prismCache = new Map<string, Geometry>()
+export function getCachedCrystalPrism(halfW: number, halfH: number, halfD: number): Geometry {
+  const key = `${halfW.toFixed(3)}_${halfH.toFixed(3)}_${halfD.toFixed(3)}`
+  let g = prismCache.get(key)
+  if (!g) {
+    g = createCrystalPrismGeometry(halfW, halfH, halfD)
+    prismCache.set(key, g)
+  }
+  return g
+}
+
+const bumperCache = new Map<string, Geometry>()
+export function getCachedBumperDrum(radius: number, halfDepth = 0.16, sides = 18): Geometry {
+  const key = `${radius.toFixed(3)}_${halfDepth.toFixed(3)}_${sides}`
+  let g = bumperCache.get(key)
+  if (!g) {
+    g = createBumperDrumGeometry(radius, halfDepth, sides)
+    bumperCache.set(key, g)
+  }
+  return g
+}
+
 const torusCache = new Map<string, Geometry>()
 export function getCachedTorus(majorR: number, tubeR: number, segU = 32, segV = 10): Geometry {
   const key = `${majorR.toFixed(3)}_${tubeR.toFixed(3)}_${segU}_${segV}`

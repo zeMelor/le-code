@@ -1,3 +1,4 @@
+import { PERF } from "./perf"
 import { MOOD_THEMES, type MoodId, type PieceKind } from "./types"
 
 // Static asset references for cross-platform Android/Web AudioPlayer fallback
@@ -37,9 +38,14 @@ class AetherSoundEngine {
 
   // Cross-platform AudioPlayer fallback (Android & LeStore Web player)
   private fallbackNotes: AudioPlayer[] = []
+  private fallbackNoteBusyUntil: number[] = []
+  private fallbackNoteLastVol: number[] = []
   private fallbackBass: AudioPlayer | null = null
+  private fallbackBassLastVol = -1
   private fallbackChord: AudioPlayer | null = null
   private fallbackDrone: AudioPlayer | null = null
+  private _webAudioUnlocked = !PERF.isWeb
+  private _droneStarted = false
 
   private _muted = false
   private _hrtf = false
@@ -52,7 +58,6 @@ class AetherSoundEngine {
   private _lastChordTime = 0
   private _lastBassTime = 0
   private _lastVibrateTime = 0
-  private readonly _isAndroid = device.platform === "android"
 
   async init(): Promise<void> {
     if (this._ready || this._fallbackReady) return
@@ -78,7 +83,7 @@ class AetherSoundEngine {
         this._ready = true
 
         audio.hrtf = this._hrtf
-        audio.hrtfVoices = 12
+        audio.hrtfVoices = PERF.hrtfVoices
         this.applyMoodFX(this._mood)
         this.startDrone()
         return
@@ -88,20 +93,42 @@ class AetherSoundEngine {
     }
 
     try {
-      this.fallbackNotes = FALLBACK_NOTE_ASSETS.map((src) => new AudioPlayer(src))
+      this.fallbackNotes = FALLBACK_NOTE_ASSETS.map((src, idx) => {
+        const player = new AudioPlayer(src)
+        player.addEventListener("completed", () => {
+          this.fallbackNoteBusyUntil[idx] = 0
+        })
+        return player
+      })
+      this.fallbackNoteBusyUntil = this.fallbackNotes.map(() => 0)
+      this.fallbackNoteLastVol = this.fallbackNotes.map(() => -1)
       this.fallbackBass = new AudioPlayer(ASSET_BASS)
       this.fallbackChord = new AudioPlayer(ASSET_CHORD)
       this.fallbackDrone = new AudioPlayer(ASSET_DRONE)
       this.fallbackDrone.loop = true
-      this.fallbackDrone.volume = 0.2
+      this.fallbackDrone.volume = 0.18
       this._fallbackReady = true
-      try {
-        this.startDrone()
-      } catch {
-        // Browsers may defer audio until first touch (handled in engine touchstart)
+
+      // On Web browsers, defer drone.play() until first user gesture so autoplay lock doesn't stick `playing = true`
+      if (!PERF.isWeb) {
+        try {
+          this.startDrone()
+        } catch {
+          // Will retry on first touch
+        }
       }
     } catch (err) {
       console.warn("Fallback audio init skipped:", err)
+    }
+  }
+
+  /** Call from first touchstart or UI button tap to reliably unlock browser Web Audio & start drone. */
+  unlockAudio(): void {
+    if (!this._webAudioUnlocked) {
+      this._webAudioUnlocked = true
+    }
+    if (!this._droneStarted) {
+      this.startDrone()
     }
   }
 
@@ -129,6 +156,7 @@ class AetherSoundEngine {
     const theme = MOOD_THEMES[this._mood]
     this._chordIndex = (this._chordIndex + 1) % theme.chords.length
     const step = theme.chords[this._chordIndex]
+    const now = Time.unscaledNow
     // Soft warm harmonic bass breath on chord transition
     if (!this._muted && this._ready && audio.supported && this.bass && step) {
       audio.play(this.bass, {
@@ -137,12 +165,28 @@ class AetherSoundEngine {
         fade: 0.08,
         bus: "aether-notes",
       })
-    } else if (!this._muted && this._fallbackReady && this.fallbackBass) {
-      this.fallbackBass.time = 0
-      this.fallbackBass.volume = 0.2
-      this.fallbackBass.play()
+    } else if (
+      !this._muted &&
+      this._fallbackReady &&
+      this._webAudioUnlocked &&
+      this.fallbackBass &&
+      now - this._lastBassTime >= 0.45 &&
+      now - this._lastNoteTime >= 0.06
+    ) {
+      this._lastBassTime = now
+      this.playFallbackBass(0.2)
     }
     return true
+  }
+
+  private playFallbackBass(vol: number): void {
+    if (!this.fallbackBass) return
+    if (Math.abs(vol - this.fallbackBassLastVol) > 0.04) {
+      this.fallbackBass.volume = vol
+      this.fallbackBassLastVol = vol
+    }
+    this.fallbackBass.time = 0
+    this.fallbackBass.play()
   }
 
   setMuted(muted: boolean): void {
@@ -151,8 +195,12 @@ class AetherSoundEngine {
       audio.master.muted = muted
     }
     if (this.fallbackDrone) {
-      if (muted) this.fallbackDrone.pause()
-      else if (this._fallbackReady) this.fallbackDrone.play()
+      if (muted) {
+        this.fallbackDrone.pause()
+      } else if (this._fallbackReady && this._webAudioUnlocked) {
+        this.fallbackDrone.play()
+        this._droneStarted = true
+      }
     }
   }
 
@@ -191,8 +239,9 @@ class AetherSoundEngine {
     if (audio.supported) {
       audio.master.muted = this._muted
     }
-    if (!this._muted && this.fallbackDrone && this._fallbackReady) {
+    if (!this._muted && this.fallbackDrone && this._fallbackReady && this._webAudioUnlocked) {
       this.fallbackDrone.play()
+      this._droneStarted = true
     }
   }
 
@@ -225,11 +274,20 @@ class AetherSoundEngine {
         volume: 0.22,
         loop: true,
         fade: 1.2,
+        priority: 10,
         bus: "aether-amb",
       })
-    } else if (!audio.supported && this._fallbackReady && this.fallbackDrone && !this.fallbackDrone.playing) {
+      this._droneStarted = true
+    } else if (
+      !audio.supported &&
+      this._fallbackReady &&
+      this._webAudioUnlocked &&
+      this.fallbackDrone &&
+      (!this._droneStarted || !this.fallbackDrone.playing)
+    ) {
       this.fallbackDrone.volume = 0.18
       this.fallbackDrone.play()
+      this._droneStarted = true
     }
   }
 
@@ -249,7 +307,7 @@ class AetherSoundEngine {
     arWorldPos?: [number, number, number],
   ): number {
     const now = Time.unscaledNow
-    const minInterval = audio.supported ? 0.022 : 0.09
+    const minInterval = audio.supported ? 0.022 : PERF.fallbackNoteInterval
     if (now - this._lastNoteTime < minInterval) return 0
     const isHarmonicCluster = now - this._lastNoteTime < 0.17
     this._lastNoteTime = now
@@ -281,12 +339,12 @@ class AetherSoundEngine {
         } else {
           this.playStudioVoice(kind, stereoPan, pitch, chord?.root ?? 0, velGain, isHarmonicCluster, now)
         }
-      } else if (this._fallbackReady) {
-        this.playFallbackVoice(kind, baseIdx + this._chordIndex, velGain)
+      } else if (this._fallbackReady && this._webAudioUnlocked) {
+        this.playFallbackVoice(kind, baseIdx + this._chordIndex, velGain, now)
       }
     }
 
-    if (!this._isAndroid || now - this._lastVibrateTime >= 0.07) {
+    if (PERF.enableHaptics && now - this._lastVibrateTime >= PERF.hapticInterval) {
       this._lastVibrateTime = now
       if (kind === "bumper") device.vibrate("rigid")
       else if (kind === "ring" || kind === "portal") device.vibrate("medium")
@@ -387,34 +445,49 @@ class AetherSoundEngine {
     }
   }
 
-  private playFallbackVoice(kind: PieceKind, degree: number, velGain: number): void {
-    const now = Time.unscaledNow
+  private playFallbackVoice(kind: PieceKind, degree: number, velGain: number, now: number): void {
+    // Never fire two MediaPlayer seeks in the same frame — avoids Android AudioFlinger binder stalls
     if (kind === "well" && this.fallbackBass) {
-      if (now - this._lastBassTime >= 0.24) {
+      if (now - this._lastBassTime >= 0.28) {
         this._lastBassTime = now
-        this.fallbackBass.time = 0
-        this.fallbackBass.volume = velGain * 0.65
-        this.fallbackBass.play()
+        this.playFallbackBass(velGain * 0.65)
       }
       return
     }
+
     const len = this.fallbackNotes.length
-    if (len > 0) {
-      let idx = Math.abs(degree) % len
-      if (kind === "portal") idx = Math.min(len - 1, idx + 1)
-      if (kind === "bumper") idx = Math.min(len - 1, idx + 2)
-      if (kind === "ring") idx = Math.min(len - 1, idx + 3)
-      const player = this.fallbackNotes[idx]
-      player.time = 0
-      player.volume = velGain * 0.85
-      player.play()
+    if (len === 0) return
+
+    // Count concurrently playing note players to stay well within Android MediaPlayer pool limits
+    let activeCount = 0
+    for (let i = 0; i < len; i++) {
+      if (this.fallbackNoteBusyUntil[i] > now) activeCount++
     }
-    if ((kind === "bumper" || kind === "ring" || kind === "portal") && this.fallbackBass && now - this._lastBassTime >= 0.3) {
-      this._lastBassTime = now
-      this.fallbackBass.time = 0
-      this.fallbackBass.volume = velGain * 0.35
-      this.fallbackBass.play()
+    if (activeCount >= PERF.fallbackMaxVoices) return
+
+    let idx = Math.abs(degree) % len
+    if (kind === "portal") idx = Math.min(len - 1, idx + 1)
+    if (kind === "bumper") idx = Math.min(len - 1, idx + 2)
+    if (kind === "ring") idx = Math.min(len - 1, idx + 3)
+
+    // Prefer a nearby idle harmonic player over interrupting an actively decoding MediaPlayer
+    if (this.fallbackNoteBusyUntil[idx] > now) {
+      const altA = (idx + 2) % len
+      const altB = (idx - 2 + len) % len
+      if (this.fallbackNoteBusyUntil[altA] <= now) idx = altA
+      else if (this.fallbackNoteBusyUntil[altB] <= now) idx = altB
+      else return
     }
+
+    const player = this.fallbackNotes[idx]
+    const targetVol = velGain * 0.85
+    if (Math.abs(targetVol - this.fallbackNoteLastVol[idx]) > 0.04) {
+      player.volume = targetVol
+      this.fallbackNoteLastVol[idx] = targetVol
+    }
+    this.fallbackNoteBusyUntil[idx] = now + 0.55
+    player.time = 0
+    player.play()
   }
 
   playSpawn(localPos: [number, number, number]): void {
@@ -431,14 +504,15 @@ class AetherSoundEngine {
   }
 
   playVictory(): void {
-    device.vibrate("success")
+    if (PERF.enableHaptics) device.vibrate("success")
     if (this._muted) return
     if (this._ready && audio.supported && this.chord) {
       audio.play(this.chord, {
         volume: 0.9,
+        priority: 8,
         bus: "aether-notes",
       })
-    } else if (this._fallbackReady && this.fallbackChord) {
+    } else if (this._fallbackReady && this._webAudioUnlocked && this.fallbackChord) {
       this.fallbackChord.time = 0
       this.fallbackChord.volume = 0.85
       this.fallbackChord.play()
@@ -446,7 +520,13 @@ class AetherSoundEngine {
   }
 
   playUiTick(): void {
-    device.vibrate("selection")
+    this.unlockAudio()
+    if (!PERF.enableHaptics) return
+    const now = Time.unscaledNow
+    if (now - this._lastVibrateTime >= PERF.hapticInterval) {
+      this._lastVibrateTime = now
+      device.vibrate("selection")
+    }
   }
 }
 

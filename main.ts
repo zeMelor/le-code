@@ -1,4 +1,5 @@
 import { AetherEngine } from "./src/engine"
+import { PERF } from "./src/perf"
 import { soundEngine } from "./src/sound"
 import { attachArUI, attachStudioUI } from "./src/ui"
 
@@ -9,22 +10,19 @@ theme({
   colorScheme: "dark",
 })
 
-const isAndroid = device.platform === "android"
-
-// Enable high-frequency coalesced touch input on iOS; keep steady 60 Hz pacing on Android
-if (!isAndroid) {
-  device.setPreciseTouch(true)
-} else {
-  device.setFrameRate(60)
+// Lock steady 60 Hz pacing on mobile (avoids Android 90/120 Hz judder and iOS ProMotion thermal throttle)
+if (PERF.frameRateCap > 0) {
+  device.setFrameRate(PERF.frameRateCap)
 }
 
 // Boot AETHER — Kinetic 3D / AR Musical Sculpture built natively on LeCodes
 const studioScene = new Scene({
   skybox: "#040714",
-  antialias: isAndroid ? false : "taa",
-  renderScale: isAndroid ? 0.78 : 1,
-  dynamicResolution: isAndroid ? { min: 0.6 } : false,
-  anisotropy: isAndroid ? 1 : 2,
+  antialias: PERF.studioAntialias,
+  taa: PERF.studioTaa,
+  renderScale: PERF.studioRenderScale,
+  dynamicResolution: PERF.studioDynamicRes,
+  anisotropy: PERF.anisotropy,
 })
 
 const engine = new AetherEngine()
@@ -53,6 +51,10 @@ const enterAR = async () => {
     const arScene = new ARScene({
       mode: "world",
       rootDistance: 0.85,
+      antialias: PERF.arAntialias,
+      renderScale: PERF.arRenderScale,
+      dynamicResolution: PERF.arDynamicRes,
+      anisotropy: PERF.anisotropy,
     })
     arScene.showPlanes = true
     const manipulator = new Node()
@@ -89,10 +91,14 @@ const ui = attachStudioUI(studioScene, engine, () => {
 engine.setCallbacks({
   onStateChange: () => ui.refresh(),
   onResonanceChange: (pct, overdrive) => ui.updateResonance(pct, overdrive),
+  onRingProgressChange: (text) => ui.updateRingProgress(text),
+  onSelectedAngleChange: (kind, deg) => ui.updateSelectedAngle(kind, deg),
   onLevelComplete: (lvlIdx, isFinal) => ui.showVictory(lvlIdx, isFinal),
 })
 
+// Prepare Level I state BEFORE mount() so pieces + pooled spheres/trails precompile shaders immediately!
+engine.prepareInitialLevel(0)
 studioScene.open()
 engine.mount(studioScene, false)
-engine.loadHarmonyLevel(0)
+ui.refresh()
 void soundEngine.init()

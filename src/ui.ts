@@ -8,6 +8,7 @@ import {
 } from "../aether.server"
 import type { AetherEngine } from "./engine"
 import { HARMONY_LEVELS, SANDBOX_PRESETS } from "./levels"
+import { PERF } from "./perf"
 import { soundEngine } from "./sound"
 import { MOOD_THEMES, type EmitterSpec, type MoodId, type PieceKind, type PieceSpec } from "./types"
 
@@ -33,12 +34,15 @@ const AI_QUICK_PROMPTS = [
 export interface AetherUIHandle {
   refresh(): void
   updateResonance(pct: number, overdrive: boolean): void
+  updateRingProgress(text: string): void
+  updateSelectedAngle(kind: PieceKind, angle: number): void
   showVictory(levelIndex: number, isFinal: boolean): void
 }
 
-const IS_ANDROID_UI = device.platform === "android"
-const HUD_BLUR = IS_ANDROID_UI ? 0 : 18
-const HUD_BAR_BLUR = IS_ANDROID_UI ? 0 : 20
+const IS_OPAQUE_HUD = PERF.opaqueHudBg
+const HUD_BLUR = PERF.hudBlur
+const HUD_BAR_BLUR = PERF.hudBarBlur
+const HUD_MODAL_BLUR = PERF.hudModalBlur
 
 export function attachStudioUI(
   studioScene: Scene,
@@ -267,7 +271,7 @@ export function attachStudioUI(
     paddingVertical: 8,
     paddingHorizontal: 12,
     borderRadius: 16,
-    backgroundColor: IS_ANDROID_UI ? "rgba(7, 11, 26, 0.84)" : "rgba(7, 11, 26, 0.58)",
+    backgroundColor: IS_OPAQUE_HUD ? "rgba(7, 11, 26, 0.84)" : "rgba(7, 11, 26, 0.58)",
     backdropBlur: HUD_BLUR,
     borderWidth: 1,
     borderColor: "rgba(148, 163, 184, 0.16)",
@@ -331,7 +335,7 @@ export function attachStudioUI(
     paddingVertical: 8,
     paddingHorizontal: 10,
     borderRadius: 16,
-    backgroundColor: IS_ANDROID_UI ? "rgba(7, 11, 26, 0.84)" : "rgba(7, 11, 26, 0.58)",
+    backgroundColor: IS_OPAQUE_HUD ? "rgba(7, 11, 26, 0.84)" : "rgba(7, 11, 26, 0.58)",
     backdropBlur: HUD_BLUR,
     borderWidth: 1,
     borderColor: "rgba(148, 163, 184, 0.16)",
@@ -362,7 +366,7 @@ export function attachStudioUI(
       paddingVertical: 5,
       paddingHorizontal: 7,
       borderRadius: 99,
-      backgroundColor: IS_ANDROID_UI ? "rgba(8, 13, 30, 0.92)" : "rgba(8, 13, 30, 0.8)",
+      backgroundColor: IS_OPAQUE_HUD ? "rgba(8, 13, 30, 0.92)" : "rgba(8, 13, 30, 0.8)",
       backdropBlur: HUD_BAR_BLUR,
       borderWidth: 1,
       borderColor: "rgba(148, 163, 184, 0.18)",
@@ -595,7 +599,7 @@ export function attachStudioUI(
       paddingHorizontal: 6,
       gap: 7,
       borderRadius: 20,
-      backgroundColor: IS_ANDROID_UI ? "rgba(8, 13, 30, 0.92)" : "rgba(8, 13, 30, 0.82)",
+      backgroundColor: IS_OPAQUE_HUD ? "rgba(8, 13, 30, 0.92)" : "rgba(8, 13, 30, 0.82)",
       backdropBlur: HUD_BAR_BLUR,
       borderWidth: 1,
       borderColor: "rgba(148, 163, 184, 0.18)",
@@ -620,7 +624,7 @@ export function attachStudioUI(
             paddingVertical: 8,
             paddingHorizontal: 13,
             borderRadius: 99,
-            backgroundColor: IS_ANDROID_UI ? "rgba(32, 26, 12, 0.9)" : "rgba(250, 204, 21, 0.18)",
+            backgroundColor: IS_OPAQUE_HUD ? "rgba(32, 26, 12, 0.9)" : "rgba(250, 204, 21, 0.18)",
             backdropBlur: HUD_BLUR,
             borderWidth: 1,
             borderColor: "rgba(250, 204, 21, 0.45)",
@@ -631,7 +635,7 @@ export function attachStudioUI(
             paddingVertical: 8,
             paddingHorizontal: 13,
             borderRadius: 99,
-            backgroundColor: IS_ANDROID_UI ? "rgba(15, 23, 42, 0.92)" : "rgba(15, 23, 42, 0.78)",
+            backgroundColor: IS_OPAQUE_HUD ? "rgba(15, 23, 42, 0.92)" : "rgba(15, 23, 42, 0.78)",
             backdropBlur: HUD_BLUR,
             borderWidth: 1,
             borderColor: "rgba(56, 189, 248, 0.45)",
@@ -650,7 +654,7 @@ export function attachStudioUI(
             paddingVertical: 8,
             paddingHorizontal: 14,
             borderRadius: 99,
-            backgroundColor: IS_ANDROID_UI ? "rgba(15, 23, 42, 0.92)" : "rgba(15, 23, 42, 0.78)",
+            backgroundColor: IS_OPAQUE_HUD ? "rgba(15, 23, 42, 0.92)" : "rgba(15, 23, 42, 0.78)",
             backdropBlur: HUD_BLUR,
             borderWidth: 1,
             borderColor: "rgba(168, 85, 247, 0.45)",
@@ -731,8 +735,8 @@ export function attachStudioUI(
       gap: 10,
       alignItems: "center",
       borderRadius: 24,
-      backgroundColor: "rgba(10, 16, 36, 0.94)",
-      backdropBlur: 24,
+      backgroundColor: IS_OPAQUE_HUD ? "rgba(10, 16, 36, 0.97)" : "rgba(10, 16, 36, 0.94)",
+      backdropBlur: HUD_MODAL_BLUR,
       borderWidth: 1,
       borderColor: "rgba(253, 224, 71, 0.45)",
       boxShadow: "0 16px 40px rgba(0,0,0,0.55)",
@@ -894,8 +898,8 @@ export function attachStudioUI(
       padding: 18,
       gap: 10,
       borderRadius: 24,
-      backgroundColor: "rgba(12, 16, 36, 0.96)",
-      backdropBlur: 24,
+      backgroundColor: IS_OPAQUE_HUD ? "rgba(12, 16, 36, 0.98)" : "rgba(12, 16, 36, 0.96)",
+      backdropBlur: HUD_MODAL_BLUR,
       borderWidth: 1,
       borderColor: "rgba(192, 132, 252, 0.4)",
       boxShadow: "0 16px 40px rgba(0,0,0,0.6)",
@@ -1084,8 +1088,8 @@ export function attachStudioUI(
       padding: 18,
       gap: 10,
       borderRadius: 24,
-      backgroundColor: "rgba(11, 17, 34, 0.95)",
-      backdropBlur: 24,
+      backgroundColor: IS_OPAQUE_HUD ? "rgba(11, 17, 34, 0.98)" : "rgba(11, 17, 34, 0.95)",
+      backdropBlur: HUD_MODAL_BLUR,
       borderWidth: 1,
       borderColor: "rgba(56, 189, 248, 0.35)",
       boxShadow: "0 16px 40px rgba(0,0,0,0.6)",
@@ -1112,90 +1116,167 @@ export function attachStudioUI(
   studioScene.widgets.append(aiModal)
   studioScene.widgets.append(galleryModal)
 
+  let lastConcertMode: boolean | null = null
+  let lastIsHarmony: boolean | null = null
+  let lastMood: MoodId | null = null
+  let lastBpm = -1
+  let lastConductor: boolean | null = null
+  let lastGyro: boolean | null = null
+  let lastLevelKey = ""
+  let lastSandboxHint = ""
+  let lastSandboxColor = ""
+  let lastSelKey = ""
+  let lastResPct = -1
+  let lastResColor = ""
+  let lastRingText = ""
+
+  const updateResonance = (pct: number, overdrive: boolean) => {
+    const clamped = Math.max(0, Math.min(100, pct))
+    const color = overdrive ? "#fde047" : MOOD_THEMES[engine.mood].primaryHex
+    if (clamped === lastResPct && color === lastResColor) return
+    lastResPct = clamped
+    lastResColor = color
+    resonanceFill.style({
+      width: `${clamped}%`,
+      backgroundColor: color,
+    })
+  }
+
+  const updateRingProgress = (text: string) => {
+    if (text === lastRingText) return
+    lastRingText = text
+    ringBadgeText.text = text
+  }
+
+  const updateSelectedAngle = (kind: PieceKind, angle: number) => {
+    const label = PIECE_LABELS[kind] ?? "Модуль"
+    const key = `${kind}:${Math.round(angle)}`
+    if (key === lastSelKey) return
+    lastSelKey = key
+    selTitleText.text = `${label} · ${Math.round(angle)}°`
+  }
+
   const refresh = () => {
-    concertChordText.text = `Живой Концерт · ${MOOD_THEMES[engine.mood].label} · ${engine.emitter.bpm} BPM`
-
-    if (engine.concertMode) {
-      topHud.hide()
-      bottomHud.hide()
-      concertHud.show()
-      return
-    }
-    concertHud.hide()
-    topHud.show()
-    bottomHud.show()
-
     const theme = MOOD_THEMES[engine.mood]
+    if (engine.mood !== lastMood || engine.emitter.bpm !== lastBpm) {
+      concertChordText.text = `Живой Концерт · ${theme.label} · ${engine.emitter.bpm} BPM`
+    }
+
+    if (engine.concertMode !== lastConcertMode) {
+      lastConcertMode = engine.concertMode
+      if (engine.concertMode) {
+        topHud.hide()
+        bottomHud.hide()
+        concertHud.show()
+      } else {
+        concertHud.hide()
+        topHud.show()
+        bottomHud.show()
+      }
+    }
+    if (engine.concertMode) return
+
     const isHarmony = engine.mode === "harmony"
-
-    modeHarmonyBtn.style({
-      backgroundColor: isHarmony ? theme.primaryHex : "transparent",
-    })
-    modeSandboxBtn.style({
-      backgroundColor: !isHarmony ? theme.primaryHex : "transparent",
-    })
-
-    harmonyBar.style({ display: isHarmony ? "flex" : "none" })
-    sandboxBar.style({ display: !isHarmony ? "flex" : "none" })
-    paletteRow.style({ display: !isHarmony ? "flex" : "none" })
+    if (isHarmony !== lastIsHarmony || engine.mood !== lastMood) {
+      modeHarmonyBtn.style({
+        backgroundColor: isHarmony ? theme.primaryHex : "transparent",
+      })
+      modeSandboxBtn.style({
+        backgroundColor: !isHarmony ? theme.primaryHex : "transparent",
+      })
+    }
+    if (isHarmony !== lastIsHarmony) {
+      lastIsHarmony = isHarmony
+      harmonyBar.style({ display: isHarmony ? "flex" : "none" })
+      sandboxBar.style({ display: !isHarmony ? "flex" : "none" })
+      paletteRow.style({ display: !isHarmony ? "flex" : "none" })
+    }
 
     if (isHarmony) {
       const def = HARMONY_LEVELS[engine.levelIndex]
-      levelTitleText.text = def.title
-      ringBadgeText.text = engine.getRingProgressText()
-      progressDotNodes.forEach((dot, i) => {
-        const solved = engine.solvedLevels.has(i)
-        const current = i === engine.levelIndex
-        dot.style({
-          width: current ? 15 : solved ? 9 : 5,
-          backgroundColor: solved
-            ? "#fde047"
-            : current
-              ? theme.primaryHex
-              : "rgba(148, 163, 184, 0.32)",
+      const ringText = engine.getRingProgressText()
+      updateRingProgress(ringText)
+      const lvlKey = `${engine.levelIndex}:${engine.mood}:${engine.solvedLevels.size}`
+      if (lvlKey !== lastLevelKey) {
+        lastLevelKey = lvlKey
+        levelTitleText.text = def.title
+        subtitleText.text = def.hint
+        progressDotNodes.forEach((dot, i) => {
+          const solved = engine.solvedLevels.has(i)
+          const current = i === engine.levelIndex
+          dot.style({
+            width: current ? 15 : solved ? 9 : 5,
+            backgroundColor: solved
+              ? "#fde047"
+              : current
+                ? theme.primaryHex
+                : "rgba(148, 163, 184, 0.32)",
+          })
         })
-      })
-      subtitleText.text = def.hint
+      }
     } else {
       const titlePart = engine.activeTitle || "Свободный синтез"
+      let nextHint: string
+      let nextColor: string
       if (engine.overdriveTimer > 0) {
-        sandboxHintText.text = `• РЕЗОНАНС СВЕРХНОВОЙ · ${titlePart}`
-        sandboxHintText.style({ color: "#fde047" })
+        nextHint = `• РЕЗОНАНС СВЕРХНОВОЙ · ${titlePart}`
+        nextColor = "#fde047"
       } else if (engine.conductorMode) {
-        sandboxHintText.text = "Кисть: проведи пальцем — нарисуешь световой мост"
-        sandboxHintText.style({ color: "#7dd3fc" })
+        nextHint = "Кисть: проведи пальцем — нарисуешь световой мост"
+        nextColor = "#7dd3fc"
       } else {
-        sandboxHintText.text = `${titlePart} · Свайп — веер · Кисть — мосты`
-        sandboxHintText.style({ color: "#94a3b8" })
+        nextHint = `${titlePart} · Свайп — веер · Кисть — мосты`
+        nextColor = "#94a3b8"
+      }
+      if (nextHint !== lastSandboxHint) {
+        lastSandboxHint = nextHint
+        sandboxHintText.text = nextHint
+      }
+      if (nextColor !== lastSandboxColor) {
+        lastSandboxColor = nextColor
+        sandboxHintText.style({ color: nextColor })
       }
     }
 
-    conductorBtnText.text = engine.conductorMode ? "Кисть*" : "Кисть"
-    conductorBtnText.style({ color: engine.conductorMode ? "#090e1f" : "#e2e8f0" })
-    conductorBtn.style({
-      backgroundColor: engine.conductorMode ? "#fde047" : "rgba(56, 189, 248, 0.14)",
-      borderColor: engine.conductorMode ? "#fde047" : "rgba(56, 189, 248, 0.42)",
-    })
+    if (engine.conductorMode !== lastConductor) {
+      lastConductor = engine.conductorMode
+      conductorBtnText.text = engine.conductorMode ? "Кисть*" : "Кисть"
+      conductorBtnText.style({ color: engine.conductorMode ? "#090e1f" : "#e2e8f0" })
+      conductorBtn.style({
+        backgroundColor: engine.conductorMode ? "#fde047" : "rgba(56, 189, 248, 0.14)",
+        borderColor: engine.conductorMode ? "#fde047" : "rgba(56, 189, 248, 0.42)",
+      })
+    }
 
-    moodBtnText.text = `• ${theme.label}`
-    moodBtnText.style({ color: theme.primaryHex })
-    bpmText.text = `${engine.emitter.bpm} BPM`
-    gyroText.text = engine.gyroEnabled ? "Гиро*" : "Гиро"
-    gyroText.style({ color: engine.gyroEnabled ? "#fde047" : "#cbd5e1" })
+    if (engine.mood !== lastMood) {
+      lastMood = engine.mood
+      moodBtnText.text = `• ${theme.label}`
+      moodBtnText.style({ color: theme.primaryHex })
+    }
+    if (engine.emitter.bpm !== lastBpm) {
+      lastBpm = engine.emitter.bpm
+      bpmText.text = `${engine.emitter.bpm} BPM`
+    }
+    if (engine.gyroEnabled !== lastGyro) {
+      lastGyro = engine.gyroEnabled
+      gyroText.text = engine.gyroEnabled ? "Гиро*" : "Гиро"
+      gyroText.style({ color: engine.gyroEnabled ? "#fde047" : "#cbd5e1" })
+    }
 
-    const resPct = Math.round(engine.getSupernovaProgress() * 100)
-    resonanceFill.style({
-      width: `${resPct}%`,
-      backgroundColor: engine.overdriveTimer > 0 ? "#fde047" : theme.primaryHex,
-    })
+    updateResonance(Math.round(engine.getSupernovaProgress() * 100), engine.overdriveTimer > 0)
 
     const sel = engine.getSelectedPiece()
     if (sel && !sel.locked) {
-      const label = PIECE_LABELS[sel.kind] ?? "Модуль"
-      selTitleText.text = `${label} · ${Math.round(sel.angle)}°`
-      deletePieceBtn.style({ display: isHarmony ? "none" : "flex" })
-      inspectorRow.style({ display: "flex" })
-    } else {
+      const selKey = `${sel.id}:${Math.round(sel.angle)}:${isHarmony ? 1 : 0}`
+      if (selKey !== lastSelKey) {
+        lastSelKey = selKey
+        const label = PIECE_LABELS[sel.kind] ?? "Модуль"
+        selTitleText.text = `${label} · ${Math.round(sel.angle)}°`
+        deletePieceBtn.style({ display: isHarmony ? "none" : "flex" })
+        inspectorRow.style({ display: "flex" })
+      }
+    } else if (lastSelKey !== "none") {
+      lastSelKey = "none"
       inspectorRow.style({ display: "none" })
     }
   }
@@ -1210,16 +1291,8 @@ export function attachStudioUI(
     victoryModal.show()
   }
 
-  const updateResonance = (pct: number, overdrive: boolean) => {
-    const theme = MOOD_THEMES[engine.mood]
-    resonanceFill.style({
-      width: `${Math.max(0, Math.min(100, pct))}%`,
-      backgroundColor: overdrive ? "#fde047" : theme.primaryHex,
-    })
-  }
-
   refresh()
-  return { refresh, updateResonance, showVictory }
+  return { refresh, updateResonance, updateRingProgress, updateSelectedAngle, showVictory }
 }
 
 export function attachArUI(
@@ -1249,7 +1322,7 @@ export function attachArUI(
       paddingHorizontal: 14,
       gap: 2,
       borderRadius: 18,
-      backgroundColor: IS_ANDROID_UI ? "rgba(8, 13, 30, 0.9)" : "rgba(8, 13, 30, 0.8)",
+      backgroundColor: IS_OPAQUE_HUD ? "rgba(8, 13, 30, 0.9)" : "rgba(8, 13, 30, 0.8)",
       backdropBlur: HUD_BLUR,
       borderWidth: 1,
       borderColor: "rgba(253, 224, 71, 0.4)",
@@ -1365,7 +1438,7 @@ export function attachArUI(
       paddingVertical: 8,
       paddingHorizontal: 12,
       borderRadius: 20,
-      backgroundColor: IS_ANDROID_UI ? "rgba(8, 13, 30, 0.92)" : "rgba(8, 13, 30, 0.84)",
+      backgroundColor: IS_OPAQUE_HUD ? "rgba(8, 13, 30, 0.92)" : "rgba(8, 13, 30, 0.84)",
       backdropBlur: HUD_BAR_BLUR,
       borderWidth: 1,
       borderColor: "rgba(148, 163, 184, 0.22)",

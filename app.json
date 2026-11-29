@@ -10,5 +10,8 @@
   },
   "plugins": {
     "ar": "*"
+  },
+  "desktop": {
+    "maxRenderSize": [1920, 1080]
   }
 }
