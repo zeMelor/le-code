@@ -761,7 +761,7 @@ export function attachStudioUI(
       concertChordText.text = `Концерт · ${INSTRUMENT_LABELS[next]} · ${engine.emitter.bpm} BPM`
     })
 
-  const zoomBtnText = UIText("Зум").style({ color: C_INK, fontSize: 10, fontWeight: 700 })
+  const zoomBtnText = UIText("Обзор").style({ color: C_INK, fontSize: 10, fontWeight: 700 })
   const zoomBtn = UIButton(zoomBtnText)
     .style({
       ...makeUtilStyle(),
@@ -771,6 +771,19 @@ export function attachStudioUI(
     .onClick(() => {
       soundEngine.playUiTick()
       engine.toggleCameraZoom()
+    })
+
+  const hallBtnText = UIText("2×").style({ color: C_INK, fontSize: 10, fontWeight: 700 })
+  const hallBtn = UIButton(hallBtnText)
+    .style({
+      ...makeUtilStyle(),
+      flex: 0.7,
+      display: "none",
+    })
+    .named("btn-hall-size")
+    .onClick(() => {
+      soundEngine.playUiTick()
+      engine.toggleSandboxHallSize()
     })
 
   const bpmText = UIText("88 BPM").style({ color: C_INK, fontSize: 10, fontWeight: 700 })
@@ -831,10 +844,10 @@ export function attachStudioUI(
     overflow: "hidden",
   })
 
-  // Row A: Sound & Camera controls (4-5 equal cells -> guaranteed 1 clean line!)
-  const soundUtilRow = UIRow(instBtn, moodBtn, zoomBtn, bpmBtn, gyroBtn, muteBtn).style({
+  // Row A: Sound & Camera controls (equal cells -> guaranteed 1 clean line!)
+  const soundUtilRow = UIRow(instBtn, moodBtn, hallBtn, zoomBtn, bpmBtn, gyroBtn, muteBtn).style({
     width: "100%",
-    gap: 4,
+    gap: 3,
     alignItems: "center",
   })
 
@@ -1514,7 +1527,7 @@ export function attachStudioUI(
       sandboxBar.style({ display: !hudCollapsed && isSandbox ? "flex" : "none" })
       paletteRow.style({ display: isSandbox ? "flex" : "none" })
       puzzleActionRow.style({ display: isPuzzle ? "flex" : "none" })
-      gyroBtn.style({ display: isSandbox ? "flex" : "none" })
+      hallBtn.style({ display: isSandbox ? "flex" : "none" })
       if (hudCollapsed) applyHudCollapse()
     }
 
@@ -1526,8 +1539,10 @@ export function attachStudioUI(
         lastLevelKey = lvlKey
         const num = String(engine.levelIndex + 1).padStart(2, "0")
         levelTitleText.text = `${num}/${HARMONY_LEVELS.length} · ${def.title}`
-        ruleTagText.text = def.rule === "keepalive" ? `${def.surviveSeconds ?? 8} с` : RULE_SHORT[def.rule]
-        levelHintText.text = def.hint
+        const baseTag = def.rule === "keepalive" ? `${def.surviveSeconds ?? 8} с` : RULE_SHORT[def.rule]
+        ruleTagText.text = engine.arenaScale >= 1.3 ? `${baseTag} · ${engine.arenaScale.toFixed(1)}×` : baseTag
+        levelHintText.text =
+          engine.arenaScale >= 1.3 ? `${def.hint} · свайп по фону листает зал` : def.hint
         if (hudCollapsed) applyHudCollapse()
         progressBars.forEach((bar, i) => {
           const solved = engine.solvedLevels.has(i)
@@ -1598,19 +1613,21 @@ export function attachStudioUI(
       genHintBtnLabel.style({ color: hCol })
     }
 
-    // Puzzle action row (ПУСК / СТОП + telemetry + visibility of BPM & Resonance line)
+    // Puzzle action row (ПУСК / ПАУЗА + telemetry + visibility of BPM & Resonance line)
     if (isPuzzle) {
       updateRingProgress(engine.getRingProgressText())
     }
-    const actionKey = `${isPlanned ? 1 : 0}:${engine.attemptPhase}:${isSandbox ? 1 : 0}`
+    const isBigHall = engine.arenaScale >= 1.3
+    const actionKey = `${isPlanned ? 1 : 0}:${engine.relayRunning ? 1 : 0}:${engine.attemptPhase}:${isSandbox ? 1 : 0}:${isBigHall ? 1 : 0}`
     if (actionKey !== lastActionKey) {
       lastActionKey = actionKey
       launchBtn.style({ display: isPlanned ? "flex" : "none" })
-      bpmBtn.style({ display: isPlanned ? "none" : "flex" })
+      bpmBtn.style({ display: isPlanned || (isSandbox && isBigHall) ? "none" : "flex" })
+      gyroBtn.style({ display: isSandbox && !isBigHall ? "flex" : "none" })
       resonanceTrack.style({ display: isPlanned ? "none" : "flex" })
       if (isPlanned) {
-        const running = engine.attemptPhase === "running"
-        launchBtnLabel.text = running ? "СТОП" : "ПУСК"
+        const running = engine.relayRunning
+        launchBtnLabel.text = running ? "ПАУЗА" : "ПУСК"
         launchBtnLabel.style({ color: running ? C_INK : C_DARK })
         launchBtn.style({
           backgroundColor: running ? C_SURFACE_HI : C_ACCENT,
@@ -1623,18 +1640,24 @@ export function attachStudioUI(
       }
     }
 
-    // Camera zoom toggle visibility (shown on larger arenas > 1.12x)
-    const canZoom = engine.arenaScale > 1.12
-    const zoomKey = `${canZoom ? 1 : 0}:${engine.cameraZoomed ? 1 : 0}`
+    // Camera zoom & Sandbox hall size toggles (shown on large scrollable halls >= 1.3x)
+    const canZoom = engine.arenaScale >= 1.3
+    const zoomKey = `${canZoom ? 1 : 0}:${engine.cameraZoomed ? 1 : 0}:${isSandbox ? 1 : 0}`
     if (zoomKey !== lastZoomKey) {
       lastZoomKey = zoomKey
       zoomBtn.style({
         display: canZoom ? "flex" : "none",
-        backgroundColor: engine.cameraZoomed ? C_INK : C_SURFACE,
-        borderColor: engine.cameraZoomed ? C_INK : C_BORDER,
+        backgroundColor: !engine.cameraZoomed ? C_INK : C_SURFACE_HI,
+        borderColor: !engine.cameraZoomed ? C_INK : C_BORDER_HI,
       })
-      zoomBtnText.text = engine.cameraZoomed ? "Обзор" : "Зум"
-      zoomBtnText.style({ color: engine.cameraZoomed ? C_DARK : C_MUTED })
+      zoomBtnText.text = engine.cameraZoomed ? "Обзор" : "Ближе"
+      zoomBtnText.style({ color: !engine.cameraZoomed ? C_DARK : C_INK })
+      hallBtnText.text = canZoom ? "1×" : "2×"
+      hallBtn.style({
+        backgroundColor: canZoom ? C_INK : C_SURFACE,
+        borderColor: canZoom ? C_INK : C_BORDER,
+      })
+      hallBtnText.style({ color: canZoom ? C_DARK : C_INK })
     }
 
     if (engine.conductorMode !== lastConductor) {

@@ -26,7 +26,7 @@
     {
       "tap": "btn-launch",
       "expect": {
-        "text": "СТОП",
+        "text": "ПАУЗА",
         "log": "AETHER:launch=oneshot:1"
       }
     },

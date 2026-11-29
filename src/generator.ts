@@ -134,7 +134,7 @@ function tryBuildKeepalive(
   seed: number,
   rng: () => number,
 ): LevelDef | null {
-  const arenaScale = difficulty === 1 ? 1.15 : difficulty === 2 ? 1.38 : 1.55
+  const arenaScale = difficulty === 1 ? 1.25 : difficulty === 2 ? 1.65 : 2.0
   const bounds = getArenaBounds(arenaScale)
   const mood = MOODS[seed % MOODS.length]
   const previewMode: PreviewMode = difficulty === 3 ? "aim" : "short"
@@ -145,11 +145,11 @@ function tryBuildKeepalive(
   // Portal B sits directly above Prism 1 shooting straight down (-90°) at saturated loop velocity.
   // Prism 1 launches across the hall onto Prism 2, which feeds closely into Portal A -> wraps back to Portal B!
   // Emitter drops cleanly onto Portal A (or Prism 2) from the opposite side, kicking off the exact steady-state loop!
-  const p1X = r2(flip * (-bounds.halfW * (0.5 + rng() * 0.1)))
-  const p1Y = r2(bounds.topY * (0.06 + rng() * 0.12))
+  const p1X = r2(flip * (-bounds.halfW * (0.48 + rng() * 0.1)))
+  const p1Y = r2(bounds.topY * (0.08 + rng() * 0.12))
   const p1Ang = Math.round(flip * (-24 - rng() * 14))
   const ptBX = p1X
-  const ptBY = r2(Math.min(bounds.topY - 0.85, p1Y + 2.35 + rng() * 0.4))
+  const ptBY = r2(Math.min(bounds.topY - 0.85, p1Y + (2.35 + rng() * 0.4) * Math.min(1.3, arenaScale)))
 
   const tSteady1 = simulatePuzzle(
     {
@@ -194,11 +194,12 @@ function tryBuildKeepalive(
     true,
   )
 
+  const maxPtADist = 2.65 * Math.min(1.45, arenaScale)
   const ptACand = tSteady2.points.find(
     (p) =>
       p.bounces >= 2 &&
       distPt(p.x, p.y, p2X, p2Y) > 1.3 &&
-      distPt(p.x, p.y, p2X, p2Y) < 2.65 &&
+      distPt(p.x, p.y, p2X, p2Y) < maxPtADist &&
       distPt(p.x, p.y, p1X, p1Y) > 1.3 &&
       distPt(p.x, p.y, ptBX, ptBY) > 1.3 &&
       Math.abs(p.x) < bounds.halfW - 0.85 &&
@@ -373,7 +374,7 @@ function tryBuildRicochet(
   seed: number,
   rng: () => number,
 ): LevelDef | null {
-  const arenaScale = difficulty === 1 ? 1.15 : difficulty === 2 ? 1.38 : 1.56
+  const arenaScale = difficulty === 1 ? 1.25 : difficulty === 2 ? 1.65 : 2.0
   const bounds = getArenaBounds(arenaScale)
   const mood = MOODS[seed % MOODS.length]
   const previewMode: PreviewMode = difficulty === 3 ? "aim" : "short"
@@ -630,6 +631,36 @@ export function generatePuzzle(
   // Guaranteed deterministic fallback (mathematically verified perpetual/solvable!)
   const mood = MOODS[seed % MOODS.length]
   if (rule === "keepalive") {
+    if (difficulty >= 2) {
+      const surv = difficulty === 3 ? 11 : 9
+      return {
+        id: `gen-keep-fb-${seed}`,
+        index: seed,
+        title: `Квантовый собор #${seed % 99 + 1}`,
+        hint: `Удержи сферу в большом зале ${surv} с через оба кольца`,
+        mood,
+        rule: "keepalive",
+        arenaScale: 2.0,
+        previewMode: difficulty === 3 ? "aim" : "short",
+        shotBudget: 1,
+        surviveSeconds: surv,
+        emitter: { x: -1.88, y: 7.71, angle: -90, speed: 3.1, bpm: 92 },
+        pieces: [
+          { id: "w1", kind: "wall", x: 0.66, y: -4.12, angle: 0, size: 1.4, locked: true },
+          { id: "p1", kind: "prism", x: -2.2, y: -5.6, angle: -16, size: 1.2 },
+          { id: "p2", kind: "prism", x: 2.2, y: -5.6, angle: 16, size: 1.2 },
+          { id: "ptA", kind: "portal", x: 4.0, y: -5.6, angle: 0, size: 1.0, pairId: "ptB", portalRole: "in" },
+          { id: "ptB", kind: "portal", x: 3.69, y: 4.06, angle: -90, size: 1.0, pairId: "ptA", portalRole: "out", locked: true },
+          { id: "r1", kind: "ring", x: 2.82, y: 4.92, angle: 0, locked: true, targetHits: 1 },
+          { id: "r2", kind: "ring", x: 0.85, y: 4.3, angle: 0, locked: true, targetHits: 1 },
+        ],
+        solution: [
+          { id: "p1", x: 3.69, y: 1.36, angle: 27 },
+          { id: "p2", x: -1.88, y: 3.75, angle: -28 },
+          { id: "ptA", x: -2.7, y: 5.02, angle: 0 },
+        ],
+      }
+    }
     return {
       id: `gen-keep-fb-${seed}`,
       index: seed,

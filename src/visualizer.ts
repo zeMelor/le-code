@@ -210,6 +210,22 @@ export class ResonatorCanvas {
       c.fill()
     }
 
+    // Subtle architectural coordinate grid & chamber ticks (gives crisp spatial parallax when scrolling 2x halls!)
+    c.strokeStyle = theme.primaryHex
+    c.lineWidth = Math.max(0.7, 0.85 * k)
+    c.globalAlpha = 0.085
+    c.beginPath()
+    const gridDivs = 8
+    for (let gi = 1; gi < gridDivs; gi++) {
+      const gx = (gi / gridDivs) * S
+      const gy = (gi / gridDivs) * S
+      c.moveTo(gx, 20 * k)
+      c.lineTo(gx, S - 20 * k)
+      c.moveTo(20 * k, gy)
+      c.lineTo(S - 20 * k, gy)
+    }
+    c.stroke()
+
     // Fine celestial compass circles & crosshairs
     for (let r = 1; r <= 3; r++) {
       c.globalAlpha = r === 1 ? 0.28 : 0.22
@@ -220,7 +236,7 @@ export class ResonatorCanvas {
       c.stroke()
     }
     c.strokeStyle = theme.primaryHex
-    c.globalAlpha = 0.13
+    c.globalAlpha = 0.14
     c.lineWidth = Math.max(0.8, 1 * k)
     c.beginPath()
     c.moveTo(half, 28 * k)

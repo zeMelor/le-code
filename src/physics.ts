@@ -15,7 +15,7 @@ export interface ArenaBounds {
 }
 
 export function getArenaBounds(arenaScale = 1): ArenaBounds {
-  const s = Math.max(1, Math.min(1.8, arenaScale || 1))
+  const s = Math.max(1, Math.min(2.2, arenaScale || 1))
   const halfW = 3.08 * s
   const topY = 4.08 * s
   const bottomY = -4.38 * s

@@ -223,6 +223,7 @@ export class AetherEngine {
   activeHint = ""
   hintVisible = false
   cameraZoomed = false
+  relayRunning = false
 
   genRule: PuzzleRule = "oneshot"
   genDifficulty: GeneratorDifficulty = 2
@@ -230,6 +231,14 @@ export class AetherEngine {
   activeLevelDef: LevelDef | null = null
   private activeSolution: SolutionPlacement[] | null = null
   private shotQueueTimer = 0
+  private relaunchTimer = 0
+  private isDraggingPiece = false
+  private isUserPanning = false
+  private manualPanLockTimer = 0
+  private panVelX = 0
+  private panVelY = 0
+  private dragEdgeScreenX = -1
+  private dragEdgeScreenY = -1
   private statusNotifyAccum = 0
 
   emitter: EmitterSpec = { x: 0, y: 3.6, angle: -90, speed: 3.2, bpm: 92 }
@@ -816,17 +825,42 @@ export class AetherEngine {
     this.ringDecaySeconds = def.ringDecaySeconds ?? 0
     this.sequenceIndex = 0
     this.attemptCount = 0
+    this.relayRunning = false
+    this.relaunchTimer = 0
+    this.isDraggingPiece = false
+    this.isUserPanning = false
+    this.manualPanLockTimer = 0
+    this.panVelX = 0
+    this.panVelY = 0
     this.attemptPhase = this.isPlannedRule() ? "plan" : "running"
-    this.cameraZoomed = false
-    this.camPanX = 0
-    this.camPanY = 0
-    this.targetPanX = 0
-    this.targetPanY = 0
     this.emitter = { ...def.emitter }
     this.pieces = def.pieces.map((p) => ({ ...p }))
     this.activeSolution = def.solution ? def.solution.map((s) => ({ ...s })) : null
     this.guideTarget = def.guideTarget ? { ...def.guideTarget } : null
     this.hintVisible = Boolean(def.guideTarget)
+    this.focusCameraOnHall()
+  }
+
+  getPanLimits(): { maxX: number; maxY: number } {
+    if (!this.cameraZoomed || this.arenaScale <= 1.24) {
+      return { maxX: 0, maxY: 0 }
+    }
+    const extra = Math.max(0, this.arenaScale - 1.06)
+    return {
+      maxX: extra * 3.25,
+      maxY: extra * 4.25,
+    }
+  }
+
+  private focusCameraOnHall(): void {
+    this.cameraZoomed = this.arenaScale >= 1.3 && !this.inAR
+    const lim = this.getPanLimits()
+    this.targetPanX = Math.max(-lim.maxX, Math.min(lim.maxX, this.emitter.x * 0.62))
+    this.targetPanY = Math.max(-lim.maxY, Math.min(lim.maxY, this.emitter.y * 0.52))
+    this.camPanX = this.targetPanX
+    this.camPanY = this.targetPanY
+    this.panVelX = 0
+    this.panVelY = 0
   }
 
   /** Populate initial level state BEFORE mount() so shaders precompile with actual pieces & pools! */
@@ -1236,7 +1270,7 @@ export class AetherEngine {
   }
 
   private applyArenaScale(scale: number): void {
-    const s = Math.max(1, Math.min(1.8, scale || 1))
+    const s = Math.max(1, Math.min(2.2, scale || 1))
     this.arenaScale = s
     this.arenaBounds = getArenaBounds(s)
     if (this.stageScaleNode) {
@@ -1805,14 +1839,39 @@ export class AetherEngine {
   }
 
   toggleCameraZoom(): boolean {
-    if (this.arenaScale <= 1.12 || this.inAR) return false
+    if (this.arenaScale <= 1.24 || this.inAR) return false
     this.cameraZoomed = !this.cameraZoomed
+    this.panVelX = 0
+    this.panVelY = 0
     if (!this.cameraZoomed) {
       this.targetPanX = 0
       this.targetPanY = 0
+    } else {
+      const lim = this.getPanLimits()
+      this.targetPanX = Math.max(-lim.maxX, Math.min(lim.maxX, this.emitter.x * 0.62))
+      this.targetPanY = Math.max(-lim.maxY, Math.min(lim.maxY, this.emitter.y * 0.52))
     }
     this.callbacks.onStateChange?.()
     return this.cameraZoomed
+  }
+
+  toggleSandboxHallSize(): number {
+    if (this.mode !== "sandbox") return this.arenaScale
+    const nextScale = this.arenaScale > 1.3 ? 1.0 : 1.85
+    this.applyArenaScale(nextScale)
+    // Scale emitter smoothly toward top of hall when expanding/shrinking sandbox
+    const bounds = this.arenaBounds
+    this.emitter.x = Math.max(-(bounds.halfW - 0.55), Math.min(bounds.halfW - 0.55, this.emitter.x))
+    this.emitter.y = nextScale > 1.3 ? Math.min(bounds.topY - 0.55, 6.8) : Math.min(bounds.topY - 0.35, 3.75)
+    for (const p of this.pieces) {
+      p.x = Math.max(-(bounds.halfW - 0.45), Math.min(bounds.halfW - 0.45, p.x))
+      p.y = Math.max(bounds.bottomY + 0.75, Math.min(bounds.topY - 0.75, p.y))
+    }
+    this.focusCameraOnHall()
+    this.syncSceneState()
+    toast(nextScale > 1.3 ? "Большой зал 2× — листай пальцем по фону" : "Компактный зал 1×")
+    this.callbacks.onStateChange?.()
+    return nextScale
   }
 
   launchAttempt(): void {
@@ -1821,24 +1880,31 @@ export class AetherEngine {
       this.spawnSphere()
       return
     }
-    if (this.attemptPhase === "running") {
+    if (this.relayRunning) {
+      this.relayRunning = false
+      this.relaunchTimer = 0
       this.resetAttempt(false)
       return
     }
+    this.relayRunning = true
+    this.fireSingleShot()
+  }
+
+  private fireSingleShot(): void {
     this.clearSpheres()
     this.resetRingProgress()
     this.sequenceIndex = 0
     this.surviveElapsed = 0
     this.shotsFired = 0
     this.shotQueueTimer = 0
+    this.relaunchTimer = 0
     this.levelSolved = false
     this.attemptCount++
     this.attemptPhase = "running"
-    this.selectedPieceId = null
-    this.refreshSelectionRings()
+    this.manualPanLockTimer = 0
     this.refreshSequenceVisuals()
 
-    // Fire 1st shot immediately so response feels instant
+    // Fire 1 single sphere (never spawns another until this one finishes/lands!)
     this.beatPulse = 1.0
     const chordChanged = soundEngine.advanceBeat()
     this.spawnSphere()
@@ -1852,6 +1918,40 @@ export class AetherEngine {
     this.callbacks.onStateChange?.()
   }
 
+  /**
+   * Fixed-shot integrity: adjusting any piece mid-flight cancels the current sphere cleanly
+   * (no mid-flight finger-juggling cheat!) and smoothly auto-drops a fresh sphere once you finish editing.
+   */
+  private onPieceEditDuringPlanned(keepDragging: boolean): void {
+    if (!this.isPlannedRule()) return
+    if (this.attemptPhase === "running" || this.activeSpheres.length > 0) {
+      this.clearSpheres()
+      this.resetRingProgress()
+      this.sequenceIndex = 0
+      this.surviveElapsed = 0
+      this.shotsFired = 0
+      this.shotQueueTimer = 0
+      this.attemptPhase = "plan"
+      this.refreshSequenceVisuals()
+    }
+    if (keepDragging) {
+      this.isDraggingPiece = true
+      this.relaunchTimer = 0
+    } else if (this.relayRunning && !this.levelSolved) {
+      this.relaunchTimer = 0.42
+    }
+    this.callbacks.onRingProgressChange?.(this.getRingProgressText())
+  }
+
+  private onPieceDragFinished(): void {
+    this.isDraggingPiece = false
+    this.dragEdgeScreenX = -1
+    this.dragEdgeScreenY = -1
+    if (this.isPlannedRule() && this.relayRunning && !this.levelSolved && this.attemptPhase !== "running") {
+      this.relaunchTimer = 0.32
+    }
+  }
+
   resetAttempt(silent = true): void {
     this.clearSpheres()
     this.resetRingProgress()
@@ -1859,6 +1959,7 @@ export class AetherEngine {
     this.surviveElapsed = 0
     this.shotsFired = 0
     this.shotQueueTimer = 0
+    this.relaunchTimer = 0
     this.levelSolved = false
     this.attemptPhase = this.isPlannedRule() ? "plan" : "running"
     this.refreshSequenceVisuals()
@@ -1875,8 +1976,13 @@ export class AetherEngine {
     this.shotQueueTimer = 0
     this.attemptPhase = "plan"
     this.refreshSequenceVisuals()
-    toast(reason)
-    this.callbacks.onStateChange?.()
+    if (this.relayRunning) {
+      this.relaunchTimer = 0.52
+      this.callbacks.onRingProgressChange?.(this.getRingProgressText())
+    } else {
+      toast(reason)
+      this.callbacks.onStateChange?.()
+    }
   }
 
   private resetRingProgress(): void {
@@ -2306,6 +2412,7 @@ export class AetherEngine {
   rotateSelected(deltaDeg: number): void {
     const p = this.getSelectedPiece()
     if (!p || p.locked) return
+    this.onPieceEditDuringPlanned(false)
     p.angle = ((p.angle + deltaDeg + 180) % 360) - 180
     if (p.angle < -180) p.angle += 360
     const vis = this.pieceVisuals.get(p.id)
@@ -3045,6 +3152,11 @@ export class AetherEngine {
             }
           }
         }
+      } else if (this.relayRunning && !this.levelSolved && !this.isDraggingPiece) {
+        this.relaunchTimer -= dt
+        if (this.relaunchTimer <= 0) {
+          this.fireSingleShot()
+        }
       }
 
       this.stepSpheres(dt, gx, gy)
@@ -3666,6 +3778,8 @@ export class AetherEngine {
 
     this.levelSolved = true
     this.attemptPhase = "solved"
+    this.relayRunning = false
+    this.relaunchTimer = 0
     this.victoryOrbitTimer = 1.6
     if (this.mode === "harmony") {
       if (!this.solvedLevels.has(this.levelIndex)) {
@@ -3731,14 +3845,16 @@ export class AetherEngine {
     const aspect = this.cachedAspect
 
     const scale = this.arenaScale
-    const baseDist =
+    const unitDist =
       aspect < 0.65
-        ? (6.72 / Math.max(0.38, aspect)) * scale
+        ? 6.72 / Math.max(0.38, aspect)
         : aspect > 1.2
-          ? 14.4 * scale
-          : 11.2 * scale
-    const overviewDist = Math.min(28.5, Math.max(10.6, baseDist))
-    const targetDist = this.cameraZoomed ? overviewDist * 0.64 : overviewDist
+          ? 14.4
+          : 11.2
+    const overviewDist = Math.min(38.0, Math.max(10.6, unitDist * scale))
+    // Close-up scrollable mode stays at full comfortable ~1.12x piece scale even inside a 2.0x cathedral!
+    const closeDist = Math.min(overviewDist, Math.max(10.6, unitDist * 1.12))
+    const targetDist = this.cameraZoomed ? closeDist : overviewDist
 
     if (dt <= 0) {
       this.curCamDist = targetDist
@@ -3758,18 +3874,52 @@ export class AetherEngine {
       return
     }
 
-    if (this.cameraZoomed && this.isPlannedRule() && this.attemptPhase === "running" && this.activeSpheres.length > 0) {
-      const lead = this.activeSpheres[0]
-      const maxPanX = this.arenaBounds.halfW * 0.46
-      const maxPanY = this.arenaBounds.topY * 0.42
-      this.targetPanX = Math.max(-maxPanX, Math.min(maxPanX, lead.x * 0.52))
-      this.targetPanY = Math.max(-maxPanY, Math.min(maxPanY, lead.y * 0.48))
+    const lim = this.getPanLimits()
+
+    if (this.manualPanLockTimer > 0 && !this.isUserPanning) {
+      this.manualPanLockTimer = Math.max(0, this.manualPanLockTimer - dt)
     }
+
+    // Edge auto-pan while carrying a piece across a giant zoomed-in hall!
+    if (this.isDraggingPiece && this.cameraZoomed && lim.maxX > 0.05 && this.dragEdgeScreenX >= 0) {
+      const w = device.width || 360
+      const h = device.height || 780
+      const panSpeed = 5.4 * dt
+      if (this.dragEdgeScreenX < 44) this.targetPanX -= panSpeed
+      else if (this.dragEdgeScreenX > w - 44) this.targetPanX += panSpeed
+      if (this.dragEdgeScreenY < 135) this.targetPanY += panSpeed
+      else if (this.dragEdgeScreenY > h - 165) this.targetPanY -= panSpeed
+    } else if (!this.isUserPanning && this.cameraZoomed && (Math.abs(this.panVelX) > 0.02 || Math.abs(this.panVelY) > 0.02)) {
+      // Silky native inertial scroll glide after releasing a background pan
+      this.targetPanX += this.panVelX * dt
+      this.targetPanY += this.panVelY * dt
+      const damp = Math.exp(-6.5 * dt)
+      this.panVelX *= damp
+      this.panVelY *= damp
+    } else if (
+      this.cameraZoomed &&
+      lim.maxX > 0.05 &&
+      !this.isUserPanning &&
+      !this.isDraggingPiece &&
+      this.manualPanLockTimer <= 0 &&
+      this.isPlannedRule() &&
+      this.attemptPhase === "running" &&
+      this.activeSpheres.length > 0
+    ) {
+      // Smoothly track the active sphere across the giant cathedral!
+      const lead = this.activeSpheres[0]
+      this.targetPanX += (lead.x * 0.72 - this.targetPanX) * Math.min(1, dt * 4.5)
+      this.targetPanY += (lead.y * 0.72 - this.targetPanY) * Math.min(1, dt * 4.5)
+    }
+
+    this.targetPanX = Math.max(-lim.maxX, Math.min(lim.maxX, this.targetPanX))
+    this.targetPanY = Math.max(-lim.maxY, Math.min(lim.maxY, this.targetPanY))
 
     this.camOrbitX += (this.targetOrbitX - this.camOrbitX) * Math.min(1, dt * 8)
     this.camOrbitY += (this.targetOrbitY - this.camOrbitY) * Math.min(1, dt * 8)
-    this.camPanX += (this.targetPanX - this.camPanX) * Math.min(1, dt * 9)
-    this.camPanY += (this.targetPanY - this.camPanY) * Math.min(1, dt * 9)
+    const panSmooth = this.isUserPanning ? 26 : 10
+    this.camPanX += (this.targetPanX - this.camPanX) * Math.min(1, dt * panSmooth)
+    this.camPanY += (this.targetPanY - this.camPanY) * Math.min(1, dt * panSmooth)
 
     const introEase = 1 - Math.pow(1 - this.introProgress, 3)
     const introOffX = (1 - introEase) * 2.8
@@ -3777,8 +3927,8 @@ export class AetherEngine {
     const introOffZ = (1 - introEase) * 1.8
 
     const vicX = this.victoryOrbitTimer > 0 ? Math.sin(this.victoryOrbitTimer * 4.0) * 1.6 * (this.victoryOrbitTimer / 1.6) : 0
-    const idleX = Math.sin(this.timeAccum * 0.48) * 0.22
-    const idleY = Math.cos(this.timeAccum * 0.36) * 0.14
+    const idleX = this.cameraZoomed ? 0 : Math.sin(this.timeAccum * 0.48) * 0.2
+    const idleY = this.cameraZoomed ? 0 : Math.cos(this.timeAccum * 0.36) * 0.12
 
     const lookX = this.camPanX
     const lookY = -0.18 * scale + this.camPanY
@@ -3809,7 +3959,7 @@ export class AetherEngine {
       if (!pt) return
       const [wx, wy] = pt
 
-      const grabScale = Math.sqrt(this.arenaScale)
+      const grabScale = this.cameraZoomed ? 1.05 : Math.sqrt(this.arenaScale)
       const bounds = this.arenaBounds
 
       // 1. Direct Rotate Handle on selected prism/splitter/portal
@@ -3820,7 +3970,8 @@ export class AetherEngine {
           const rad = selVis.spec.angle * DEG2RAD
           const hx = selVis.spec.x + Math.cos(rad) * offset
           const hy = selVis.spec.y + Math.sin(rad) * offset
-          if (Math.hypot(wx - hx, wy - hy) < 0.52 * grabScale) {
+          if (Math.hypot(wx - hx, wy - hy) < 0.54 * grabScale) {
+            this.onPieceEditDuringPlanned(true)
             let lastStep = Math.round(selVis.spec.angle / 10)
             let lastPreviewAt = 0
             ev.track({
@@ -3848,6 +3999,10 @@ export class AetherEngine {
               },
               onEnd: () => {
                 this.updatePreviewDots()
+                this.onPieceDragFinished()
+              },
+              onCancel: () => {
+                this.onPieceDragFinished()
               },
             })
             return
@@ -3925,6 +4080,7 @@ export class AetherEngine {
       }
 
       if (picked) {
+        this.onPieceEditDuringPlanned(true)
         const targetVis = picked
         const grabOffsetX = targetVis.spec.x - wx
         const grabOffsetY = targetVis.spec.y - wy
@@ -3941,6 +4097,8 @@ export class AetherEngine {
         let lastPreviewAt = 0
         ev.track({
           onMove: (m) => {
+            this.dragEdgeScreenX = m.clientX
+            this.dragEdgeScreenY = m.clientY
             const mpt = this.screenToWorldXY(scene, m.clientX, m.clientY)
             if (!mpt) return
             const nx = Math.max(minX, Math.min(maxX, mpt[0] + grabOffsetX))
@@ -3959,18 +4117,31 @@ export class AetherEngine {
           },
           onEnd: () => {
             this.updatePreviewDots()
+            this.onPieceDragFinished()
+          },
+          onCancel: () => {
+            this.onPieceDragFinished()
           },
         })
         return
       }
 
-      // 4. Empty space: zoomed drag pans large hall; unzoomed drag subtly orbits 3D camera; Sandbox supports tap/swipe
+      // 4. Empty space: 1:1 fingertip scrolling with momentum on large halls; subtle orbit on 1x; Sandbox tap/swipe
       let movedDist = 0
       let prevX = ev.clientX
       let prevY = ev.clientY
+      let prevMoveTime = Time.unscaledNow
       let endWx = wx
       let endWy = wy
       const startTime = Time.unscaledNow
+      const lim = this.getPanLimits()
+      const canScrollHall = this.cameraZoomed && !this.conductorMode && (lim.maxX > 0.05 || lim.maxY > 0.05)
+
+      if (canScrollHall) {
+        this.isUserPanning = true
+        this.panVelX = 0
+        this.panVelY = 0
+      }
 
       if (this.selectedPieceId !== null) {
         this.selectedPieceId = null
@@ -3979,6 +4150,7 @@ export class AetherEngine {
       }
 
       const relaxOrbit = () => {
+        this.isUserPanning = false
         this.targetOrbitX *= 0.25
         this.targetOrbitY *= 0.25
       }
@@ -3987,23 +4159,37 @@ export class AetherEngine {
         onMove: (m) => {
           const dx = m.clientX - prevX
           const dy = m.clientY - prevY
-          prevX = m.clientX
-          prevY = m.clientY
+          const now = Time.unscaledNow
+          const segDt = Math.max(0.008, now - prevMoveTime)
+          prevMoveTime = now
           movedDist += Math.hypot(dx, dy)
-          const mpt = this.screenToWorldXY(scene, m.clientX, m.clientY)
-          if (mpt) {
-            endWx = mpt[0]
-            endWy = mpt[1]
-          }
-          if (this.cameraZoomed) {
-            const maxPanX = bounds.halfW * 0.48
-            const maxPanY = bounds.topY * 0.44
-            this.targetPanX = Math.max(-maxPanX, Math.min(maxPanX, this.targetPanX - dx * 0.016))
-            this.targetPanY = Math.max(-maxPanY, Math.min(maxPanY, this.targetPanY + dy * 0.016))
+
+          if (canScrollHall) {
+            // Exact 1:1 world-plane delta under fingertip (world sticks to your thumb like Google Maps!)
+            const p0 = this.screenToWorldXY(scene, prevX, prevY)
+            const p1 = this.screenToWorldXY(scene, m.clientX, m.clientY)
+            if (p0 && p1) {
+              const dWx = p0[0] - p1[0]
+              const dWy = p0[1] - p1[1]
+              this.targetPanX = Math.max(-lim.maxX, Math.min(lim.maxX, this.targetPanX + dWx))
+              this.targetPanY = Math.max(-lim.maxY, Math.min(lim.maxY, this.targetPanY + dWy))
+              this.panVelX = Math.max(-18, Math.min(18, dWx / segDt))
+              this.panVelY = Math.max(-18, Math.min(18, dWy / segDt))
+              this.manualPanLockTimer = 1.8
+              endWx = p1[0]
+              endWy = p1[1]
+            }
           } else {
+            const mpt = this.screenToWorldXY(scene, m.clientX, m.clientY)
+            if (mpt) {
+              endWx = mpt[0]
+              endWy = mpt[1]
+            }
             this.targetOrbitX = Math.max(-0.9, Math.min(0.9, this.targetOrbitX - dx * 0.0045))
             this.targetOrbitY = Math.max(-0.7, Math.min(0.7, this.targetOrbitY + dy * 0.0045))
           }
+          prevX = m.clientX
+          prevY = m.clientY
         },
         onEnd: () => {
           relaxOrbit()
@@ -4017,9 +4203,9 @@ export class AetherEngine {
             this.spawnSphere(cx, cy, 0, -1.2, 0)
             const np = soundEngine.playImpact("prism", [cx, cy, 0], 5.5)
             this.triggerVisualImpact(cx, cy, np, MOOD_THEMES[this.mood].primaryHex, "primary")
-          } else if (this.conductorMode && movedDist > 26) {
+          } else if (this.conductorMode && movedDist > 26 && !canScrollHall) {
             this.spawnLightBridge(wx, wy, endWx, endWy)
-          } else if (movedDist > 42 && speedPx > 340) {
+          } else if (movedDist > 42 && speedPx > 340 && !canScrollHall) {
             const sdx = endWx - wx
             const sdy = endWy - wy
             const len = Math.max(0.25, Math.hypot(sdx, sdy))
