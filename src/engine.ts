@@ -3731,7 +3731,12 @@ export class AetherEngine {
     const aspect = this.cachedAspect
 
     const scale = this.arenaScale
-    const baseDist = aspect < 0.65 ? (6.72 / Math.max(0.38, aspect)) * scale : 11.2 * scale
+    const baseDist =
+      aspect < 0.65
+        ? (6.72 / Math.max(0.38, aspect)) * scale
+        : aspect > 1.2
+          ? 14.4 * scale
+          : 11.2 * scale
     const overviewDist = Math.min(28.5, Math.max(10.6, baseDist))
     const targetDist = this.cameraZoomed ? overviewDist * 0.64 : overviewDist
 

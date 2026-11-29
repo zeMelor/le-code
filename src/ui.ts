@@ -174,7 +174,50 @@ export function attachStudioUI(
   const arBtn = makePlatformAction("AR", "btn-ar", () => onEnterAR())
   const galleryBtn = makePlatformAction("Галерея", "btn-gallery", () => openGallery())
 
-  const topRowMain = UIRow(modeHarmonyBtn, modeGenBtn, modeSandboxBtn).style({
+  let hudCollapsed = false
+  let manualCollapseOverride = false
+
+  const collapseHudBtn = UIButton(UIText("−").style({ color: C_MUTED, fontSize: 13, fontWeight: 800 }))
+    .style({
+      width: 28,
+      height: 26,
+      borderRadius: 8,
+      backgroundColor: C_SURFACE,
+      borderWidth: 1,
+      borderColor: C_BORDER,
+      $pressed: { opacity: 0.7 },
+    })
+    .named("btn-hud-collapse")
+    .onClick(() => {
+      soundEngine.playUiTick()
+      manualCollapseOverride = true
+      hudCollapsed = true
+      applyHudCollapse()
+    })
+
+  const expandPillLabel = UIText("Меню ›").style({ color: C_INK, fontSize: 11, fontWeight: 700 })
+  const expandHudPill = UIButton(expandPillLabel)
+    .style({
+      display: "none",
+      alignSelf: "flex-start",
+      paddingVertical: 5,
+      paddingHorizontal: 11,
+      borderRadius: 9,
+      backgroundColor: C_BG,
+      backdropBlur: HUD_BAR_BLUR,
+      borderWidth: 1,
+      borderColor: C_BORDER_HI,
+      $pressed: { opacity: 0.75 },
+    })
+    .named("btn-hud-expand")
+    .onClick(() => {
+      soundEngine.playUiTick()
+      manualCollapseOverride = true
+      hudCollapsed = false
+      applyHudCollapse()
+    })
+
+  const topRowMain = UIRow(modeHarmonyBtn, modeGenBtn, modeSandboxBtn, collapseHudBtn).style({
     width: "100%",
     alignItems: "center",
     padding: 3,
@@ -487,7 +530,7 @@ export function attachStudioUI(
     borderColor: C_BORDER,
   })
 
-  const topHud = UIWidget(topRowMain, harmonyBar, generatorBar, sandboxBar)
+  const topHud = UIWidget(expandHudPill, topRowMain, harmonyBar, generatorBar, sandboxBar)
     .style({
       top: "safe-top",
       left: 8,
@@ -1385,6 +1428,51 @@ export function attachStudioUI(
     selTitleText.text = `${label} · ${Math.round(angle)}°`
   }
 
+  const applyHudCollapse = () => {
+    const mode = engine.mode
+    const isHarmony = mode === "harmony"
+    const isGen = mode === "generator"
+    const isSandbox = mode === "sandbox"
+
+    expandHudPill.style({ display: hudCollapsed ? "flex" : "none" })
+    topRowMain.style({ display: hudCollapsed ? "none" : "flex" })
+    harmonyBar.style({ display: !hudCollapsed && isHarmony ? "flex" : "none" })
+    generatorBar.style({ display: !hudCollapsed && isGen ? "flex" : "none" })
+    sandboxBar.style({ display: !hudCollapsed && isSandbox ? "flex" : "none" })
+    soundUtilRow.style({ display: hudCollapsed ? "none" : "flex" })
+    platformUtilRow.style({ display: hudCollapsed ? "none" : "flex" })
+
+    if (hudCollapsed) {
+      if (isHarmony) {
+        const num = String(engine.levelIndex + 1).padStart(2, "0")
+        expandPillLabel.text = `Меню › · ${num}/${HARMONY_LEVELS.length}`
+      } else if (isGen) {
+        expandPillLabel.text = "Меню › · Ген"
+      } else {
+        expandPillLabel.text = "Меню › · Свобода"
+      }
+    }
+  }
+
+  const syncViewportCollapse = () => {
+    const w = device.width
+    const h = device.height
+    const isCompactLandscape = w > 0 && h > 0 && w > h && h < 540
+    if (isCompactLandscape) {
+      if (!manualCollapseOverride) {
+        hudCollapsed = true
+        applyHudCollapse()
+      }
+    } else {
+      manualCollapseOverride = false
+      if (hudCollapsed) {
+        hudCollapsed = false
+        applyHudCollapse()
+      }
+    }
+  }
+  device.addEventListener("resize", syncViewportCollapse)
+
   const refresh = () => {
     const theme = MOOD_THEMES[engine.mood]
     if (engine.mood !== lastMood || engine.emitter.bpm !== lastBpm) {
@@ -1421,12 +1509,13 @@ export function attachStudioUI(
       modeSandboxBtn.style({ backgroundColor: isSandbox ? C_INK : "transparent" })
       modeSandboxLabel.style({ color: isSandbox ? C_DARK : "#b6becf" })
 
-      harmonyBar.style({ display: isHarmony ? "flex" : "none" })
-      generatorBar.style({ display: isGen ? "flex" : "none" })
-      sandboxBar.style({ display: isSandbox ? "flex" : "none" })
+      harmonyBar.style({ display: !hudCollapsed && isHarmony ? "flex" : "none" })
+      generatorBar.style({ display: !hudCollapsed && isGen ? "flex" : "none" })
+      sandboxBar.style({ display: !hudCollapsed && isSandbox ? "flex" : "none" })
       paletteRow.style({ display: isSandbox ? "flex" : "none" })
       puzzleActionRow.style({ display: isPuzzle ? "flex" : "none" })
       gyroBtn.style({ display: isSandbox ? "flex" : "none" })
+      if (hudCollapsed) applyHudCollapse()
     }
 
     // Campaign bar updates
@@ -1439,6 +1528,7 @@ export function attachStudioUI(
         levelTitleText.text = `${num}/${HARMONY_LEVELS.length} · ${def.title}`
         ruleTagText.text = def.rule === "keepalive" ? `${def.surviveSeconds ?? 8} с` : RULE_SHORT[def.rule]
         levelHintText.text = def.hint
+        if (hudCollapsed) applyHudCollapse()
         progressBars.forEach((bar, i) => {
           const solved = engine.solvedLevels.has(i)
           const current = i === engine.levelIndex
@@ -1620,6 +1710,7 @@ export function attachStudioUI(
     victoryModal.show()
   }
 
+  syncViewportCollapse()
   refresh()
   return { refresh, updateResonance, updateRingProgress, updateSelectedAngle, showVictory }
 }
