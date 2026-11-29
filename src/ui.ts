@@ -49,15 +49,14 @@ export function attachStudioUI(
   engine: AetherEngine,
   onEnterAR: () => void,
 ): AetherUIHandle {
-  // --- Top HUD (strictly Manrope-verified glyphs: · × ‹ › ← → + − ° •) ---
-  const modeHarmonyBtn = UIButton(
-    UIText("Гармония").style({ color: "#ffffff", fontSize: 11, fontWeight: 700 }),
-  )
+  // --- Top HUD: calm monochrome studio glass (zero rainbow neon borders!) ---
+  const modeHarmonyText = UIText("Гармония").style({ color: "#0b0e16", fontSize: 11, fontWeight: 700 })
+  const modeHarmonyBtn = UIButton(modeHarmonyText)
     .style({
       paddingVertical: 5,
-      paddingHorizontal: 8,
+      paddingHorizontal: 9,
       borderRadius: 99,
-      backgroundColor: "#38bdf8",
+      backgroundColor: "#f1f5f9",
       $pressed: { opacity: 0.8 },
     })
     .named("mode-harmony")
@@ -67,12 +66,11 @@ export function attachStudioUI(
       engine.loadHarmonyLevel(engine.levelIndex)
     })
 
-  const modeSandboxBtn = UIButton(
-    UIText("Синтез").style({ color: "#cbd5e1", fontSize: 11, fontWeight: 700 }),
-  )
+  const modeSandboxText = UIText("Синтез").style({ color: "#94a3b8", fontSize: 11, fontWeight: 700 })
+  const modeSandboxBtn = UIButton(modeSandboxText)
     .style({
       paddingVertical: 5,
-      paddingHorizontal: 8,
+      paddingHorizontal: 9,
       borderRadius: 99,
       backgroundColor: "transparent",
       $pressed: { opacity: 0.8 },
@@ -86,14 +84,12 @@ export function attachStudioUI(
       }
     })
 
-  const aiBtn = UIButton(UIText("AI").style({ color: "#c084fc", fontSize: 11, fontWeight: 800 }))
+  const aiBtn = UIButton(UIText("AI").style({ color: "#e2e8f0", fontSize: 11, fontWeight: 700 }))
     .style({
       paddingVertical: 5,
-      paddingHorizontal: 7,
+      paddingHorizontal: 8,
       borderRadius: 99,
-      backgroundColor: "rgba(168, 85, 247, 0.18)",
-      borderWidth: 1,
-      borderColor: "rgba(192, 132, 252, 0.45)",
+      backgroundColor: "rgba(255, 255, 255, 0.07)",
       $pressed: { opacity: 0.75 },
     })
     .named("btn-ai")
@@ -102,14 +98,12 @@ export function attachStudioUI(
       aiModal.show()
     })
 
-  const arBtn = UIButton(UIText("AR").style({ color: "#fde047", fontSize: 11, fontWeight: 800 }))
+  const arBtn = UIButton(UIText("AR").style({ color: "#e2e8f0", fontSize: 11, fontWeight: 700 }))
     .style({
       paddingVertical: 5,
-      paddingHorizontal: 7,
+      paddingHorizontal: 8,
       borderRadius: 99,
-      backgroundColor: "rgba(250, 204, 21, 0.16)",
-      borderWidth: 1,
-      borderColor: "rgba(250, 204, 21, 0.45)",
+      backgroundColor: "rgba(255, 255, 255, 0.07)",
       $pressed: { opacity: 0.75 },
     })
     .named("btn-ar")
@@ -119,15 +113,13 @@ export function attachStudioUI(
     })
 
   const galleryBtn = UIButton(
-    UIText("Галерея").style({ color: "#e2e8f0", fontSize: 10.5, fontWeight: 600 }),
+    UIText("Галерея").style({ color: "#cbd5e1", fontSize: 10.5, fontWeight: 600 }),
   )
     .style({
       paddingVertical: 5,
-      paddingHorizontal: 7,
+      paddingHorizontal: 8,
       borderRadius: 99,
-      backgroundColor: "rgba(255, 255, 255, 0.09)",
-      borderWidth: 1,
-      borderColor: "rgba(255, 255, 255, 0.16)",
+      backgroundColor: "rgba(255, 255, 255, 0.07)",
       $pressed: { opacity: 0.75 },
     })
     .named("btn-gallery")
@@ -142,7 +134,7 @@ export function attachStudioUI(
       paddingVertical: 5,
       paddingHorizontal: 7,
       borderRadius: 99,
-      backgroundColor: "rgba(255, 255, 255, 0.07)",
+      backgroundColor: "rgba(255, 255, 255, 0.055)",
       $pressed: { opacity: 0.75 },
     })
     .named("btn-mute")
@@ -153,15 +145,13 @@ export function attachStudioUI(
     })
 
   const captureBtn = UIButton(
-    UIText("Фото").style({ color: "#e2e8f0", fontSize: 10.5, fontWeight: 600 }),
+    UIText("Фото").style({ color: "#cbd5e1", fontSize: 10.5, fontWeight: 600 }),
   )
     .style({
       paddingVertical: 5,
       paddingHorizontal: 7,
       borderRadius: 99,
-      backgroundColor: "rgba(56, 189, 248, 0.12)",
-      borderWidth: 1,
-      borderColor: "rgba(56, 189, 248, 0.28)",
+      backgroundColor: "rgba(255, 255, 255, 0.055)",
       $pressed: { opacity: 0.75 },
     })
     .named("btn-capture")
@@ -271,22 +261,22 @@ export function attachStudioUI(
     paddingVertical: 8,
     paddingHorizontal: 12,
     borderRadius: 16,
-    backgroundColor: IS_OPAQUE_HUD ? "rgba(7, 11, 26, 0.84)" : "rgba(7, 11, 26, 0.58)",
+    backgroundColor: IS_OPAQUE_HUD ? "rgba(11, 14, 22, 0.88)" : "rgba(11, 14, 22, 0.72)",
     backdropBlur: HUD_BLUR,
     borderWidth: 1,
-    borderColor: "rgba(148, 163, 184, 0.16)",
+    borderColor: "rgba(255, 255, 255, 0.07)",
   })
 
-  // --- Sandbox Presets Sub-bar ---
-  const makePresetBtn = (idx: number, label: string) =>
-    UIButton(UIText(label).style({ color: "#e2e8f0", fontSize: 10, fontWeight: 600 }))
+  // --- Sandbox Presets Sub-bar (clean monochrome pills, active preset highlights subtly) ---
+  const presetBtnEntries: Array<{ btn: ReturnType<typeof UIButton>; txt: ReturnType<typeof UIText>; title: string }> = []
+  const makePresetBtn = (idx: number, label: string) => {
+    const txt = UIText(label).style({ color: "#cbd5e1", fontSize: 10, fontWeight: 600 })
+    const btn = UIButton(txt)
       .style({
         paddingVertical: 4,
-        paddingHorizontal: 6,
+        paddingHorizontal: 7,
         borderRadius: 99,
-        backgroundColor: "rgba(56, 189, 248, 0.14)",
-        borderWidth: 1,
-        borderColor: "rgba(56, 189, 248, 0.3)",
+        backgroundColor: "rgba(255, 255, 255, 0.06)",
         $pressed: { opacity: 0.75 },
       })
       .named(`preset-${idx}`)
@@ -294,15 +284,16 @@ export function attachStudioUI(
         soundEngine.playUiTick()
         engine.loadPreset(idx)
       })
+    presetBtnEntries.push({ btn, txt, title: SANDBOX_PRESETS[idx]?.title ?? label })
+    return btn
+  }
 
-  const clearBtn = UIButton(UIText("Сброс").style({ color: "#fca5a5", fontSize: 10, fontWeight: 600 }))
+  const clearBtn = UIButton(UIText("Сброс").style({ color: "#94a3b8", fontSize: 10, fontWeight: 600 }))
     .style({
       paddingVertical: 4,
-      paddingHorizontal: 6,
+      paddingHorizontal: 7,
       borderRadius: 99,
-      backgroundColor: "rgba(244, 63, 94, 0.14)",
-      borderWidth: 1,
-      borderColor: "rgba(244, 63, 94, 0.3)",
+      backgroundColor: "rgba(255, 255, 255, 0.04)",
       $pressed: { opacity: 0.75 },
     })
     .named("btn-clear")
@@ -315,7 +306,7 @@ export function attachStudioUI(
     "Тап — сфера · Свайп — арпеджио · Тяни золотой маркер для поворота",
   ).style({
     color: "#94a3b8",
-    fontSize: 11,
+    fontSize: 10.5,
     textAlign: "center",
   })
 
@@ -332,13 +323,13 @@ export function attachStudioUI(
   ).style({
     display: "none",
     gap: 5,
-    paddingVertical: 8,
+    paddingVertical: 7,
     paddingHorizontal: 10,
     borderRadius: 16,
-    backgroundColor: IS_OPAQUE_HUD ? "rgba(7, 11, 26, 0.84)" : "rgba(7, 11, 26, 0.58)",
+    backgroundColor: IS_OPAQUE_HUD ? "rgba(11, 14, 22, 0.88)" : "rgba(11, 14, 22, 0.72)",
     backdropBlur: HUD_BLUR,
     borderWidth: 1,
-    borderColor: "rgba(148, 163, 184, 0.16)",
+    borderColor: "rgba(255, 255, 255, 0.07)",
   })
 
   const topHud = UIWidget(
@@ -348,28 +339,26 @@ export function attachStudioUI(
           color: "#f8fafc",
           fontSize: 11,
           fontWeight: 800,
-          letterSpacing: 0.6,
-          marginRight: 1,
+          letterSpacing: 1.0,
+          marginRight: 2,
         }),
         UIRow(modeHarmonyBtn, modeSandboxBtn).style({
-          backgroundColor: "rgba(15, 23, 42, 0.85)",
+          backgroundColor: "rgba(255, 255, 255, 0.06)",
           borderRadius: 99,
           padding: 2,
-          borderWidth: 1,
-          borderColor: "rgba(148, 163, 184, 0.2)",
         }),
-      ).style({ alignItems: "center", gap: 3 }),
-      UIRow(aiBtn, arBtn, galleryBtn).style({ alignItems: "center", gap: 3 }),
+      ).style({ alignItems: "center", gap: 4 }),
+      UIRow(aiBtn, arBtn, galleryBtn).style({ alignItems: "center", gap: 4 }),
     ).style({
       justifyContent: "space-between",
       alignItems: "center",
       paddingVertical: 5,
-      paddingHorizontal: 7,
+      paddingHorizontal: 8,
       borderRadius: 99,
-      backgroundColor: IS_OPAQUE_HUD ? "rgba(8, 13, 30, 0.92)" : "rgba(8, 13, 30, 0.8)",
+      backgroundColor: IS_OPAQUE_HUD ? "rgba(11, 14, 22, 0.94)" : "rgba(11, 14, 22, 0.84)",
       backdropBlur: HUD_BAR_BLUR,
       borderWidth: 1,
-      borderColor: "rgba(148, 163, 184, 0.18)",
+      borderColor: "rgba(255, 255, 255, 0.08)",
     }),
     harmonyBar,
     sandboxBar,
@@ -443,37 +432,37 @@ export function attachStudioUI(
       alignItems: "center",
       paddingVertical: 6,
       paddingHorizontal: 10,
-      borderRadius: 14,
-      backgroundColor: "rgba(15, 23, 42, 0.9)",
+      borderRadius: 12,
+      backgroundColor: "rgba(255, 255, 255, 0.06)",
       borderWidth: 1,
-      borderColor: "rgba(56, 189, 248, 0.42)",
+      borderColor: "rgba(255, 255, 255, 0.1)",
     })
     .named("hud-inspector")
 
-  // --- Bottom Dock (Single-Row Palette + Single-Row Controls) ---
-  const makeAddBtn = (kind: PieceKind, label: string, accent: string) =>
-    UIButton(UIText(`+${label}`).style({ color: "#f8fafc", fontSize: 9, fontWeight: 700 }))
+  // --- Bottom Dock (Sleek Monochrome Studio Console — zero rainbow borders!) ---
+  const makeAddBtn = (kind: PieceKind, label: string) =>
+    UIButton(UIText(`+${label}`).style({ color: "#e2e8f0", fontSize: 9.2, fontWeight: 600 }))
       .style({
         paddingVertical: 5,
-        paddingHorizontal: 4,
-        borderRadius: 9,
-        backgroundColor: "rgba(30, 41, 59, 0.85)",
+        paddingHorizontal: 4.5,
+        borderRadius: 8,
+        backgroundColor: "rgba(255, 255, 255, 0.065)",
         borderWidth: 1,
-        borderColor: accent,
+        borderColor: "rgba(255, 255, 255, 0.08)",
         $pressed: { opacity: 0.75 },
       })
       .named(`add-${kind}`)
       .onClick(() => engine.addPiece(kind))
 
-  const conductorBtnText = UIText("Кисть").style({ color: "#e2e8f0", fontSize: 9, fontWeight: 700 })
+  const conductorBtnText = UIText("Кисть").style({ color: "#f8fafc", fontSize: 9.2, fontWeight: 700 })
   const conductorBtn = UIButton(conductorBtnText)
     .style({
       paddingVertical: 5,
-      paddingHorizontal: 5,
-      borderRadius: 9,
-      backgroundColor: "rgba(56, 189, 248, 0.14)",
+      paddingHorizontal: 6,
+      borderRadius: 8,
+      backgroundColor: "rgba(255, 255, 255, 0.13)",
       borderWidth: 1,
-      borderColor: "rgba(56, 189, 248, 0.42)",
+      borderColor: "rgba(255, 255, 255, 0.16)",
       $pressed: { opacity: 0.75 },
     })
     .named("btn-conductor")
@@ -483,30 +472,28 @@ export function attachStudioUI(
     })
 
   const paletteRow = UIRow(
-    makeAddBtn("prism", "Призма", "rgba(56, 189, 248, 0.55)"),
-    makeAddBtn("bumper", "Батут", "rgba(244, 63, 94, 0.55)"),
-    makeAddBtn("well", "Линза", "rgba(168, 85, 247, 0.55)"),
-    makeAddBtn("splitter", "Сплит", "rgba(251, 191, 36, 0.55)"),
-    makeAddBtn("portal", "Портал", "rgba(34, 211, 238, 0.65)"),
-    makeAddBtn("ring", "Кольцо", "rgba(253, 224, 71, 0.55)"),
+    makeAddBtn("prism", "Призма"),
+    makeAddBtn("bumper", "Батут"),
+    makeAddBtn("well", "Линза"),
+    makeAddBtn("splitter", "Сплит"),
+    makeAddBtn("portal", "Портал"),
+    makeAddBtn("ring", "Кольцо"),
     conductorBtn,
   ).style({
     display: "none",
-    gap: 2.5,
+    gap: 3,
     justifyContent: "center",
     alignItems: "center",
     flexWrap: "wrap",
   })
 
-  const moodBtnText = UIText("• Эфир").style({ color: "#38bdf8", fontSize: 10.5, fontWeight: 700 })
+  const moodBtnText = UIText("• Эфир").style({ color: "#f8fafc", fontSize: 10.5, fontWeight: 700 })
   const moodBtn = UIButton(moodBtnText)
     .style({
       paddingVertical: 5,
-      paddingHorizontal: 7,
+      paddingHorizontal: 8,
       borderRadius: 99,
-      backgroundColor: "rgba(56, 189, 248, 0.14)",
-      borderWidth: 1,
-      borderColor: "rgba(56, 189, 248, 0.32)",
+      backgroundColor: "rgba(255, 255, 255, 0.09)",
       $pressed: { opacity: 0.75 },
     })
     .named("btn-mood")
@@ -516,13 +503,13 @@ export function attachStudioUI(
       engine.setMood(MOOD_ORDER[nextIdx], true)
     })
 
-  const bpmText = UIText("88 BPM").style({ color: "#e2e8f0", fontSize: 10.5, fontWeight: 700 })
+  const bpmText = UIText("88 BPM").style({ color: "#cbd5e1", fontSize: 10.5, fontWeight: 600 })
   const bpmBtn = UIButton(bpmText)
     .style({
       paddingVertical: 5,
-      paddingHorizontal: 6,
+      paddingHorizontal: 7,
       borderRadius: 99,
-      backgroundColor: "rgba(255, 255, 255, 0.08)",
+      backgroundColor: "rgba(255, 255, 255, 0.055)",
       $pressed: { opacity: 0.75 },
     })
     .named("btn-bpm")
@@ -535,9 +522,9 @@ export function attachStudioUI(
   const gyroBtn = UIButton(gyroText)
     .style({
       paddingVertical: 5,
-      paddingHorizontal: 6,
+      paddingHorizontal: 7,
       borderRadius: 99,
-      backgroundColor: "rgba(255, 255, 255, 0.08)",
+      backgroundColor: "rgba(255, 255, 255, 0.055)",
       $pressed: { opacity: 0.75 },
     })
     .named("btn-gyro")
@@ -547,15 +534,13 @@ export function attachStudioUI(
     })
 
   const concertBtn = UIButton(
-    UIText("Концерт").style({ color: "#e2e8f0", fontSize: 10.5, fontWeight: 600 }),
+    UIText("Концерт").style({ color: "#cbd5e1", fontSize: 10.5, fontWeight: 600 }),
   )
     .style({
       paddingVertical: 5,
-      paddingHorizontal: 6,
+      paddingHorizontal: 7,
       borderRadius: 99,
-      backgroundColor: "rgba(168, 85, 247, 0.18)",
-      borderWidth: 1,
-      borderColor: "rgba(168, 85, 247, 0.35)",
+      backgroundColor: "rgba(255, 255, 255, 0.055)",
       $pressed: { opacity: 0.75 },
     })
     .named("btn-concert")
@@ -564,18 +549,18 @@ export function attachStudioUI(
       engine.setConcertMode(true)
     })
 
-  // Sleek 3px Supernova Resonance Charge Bar (fills sky-blue -> glows radiant gold in Overdrive)
+  // Ultra-sleek 2.5px Supernova Resonance hairline track (clean ice-white -> warm gold in Overdrive)
   const resonanceFill = UIRow().style({
     width: "0%",
-    height: 3,
+    height: 2.5,
     borderRadius: 99,
-    backgroundColor: "#38bdf8",
+    backgroundColor: "#e2e8f0",
   })
   const resonanceTrack = UIRow(resonanceFill).style({
     width: "100%",
-    height: 3,
+    height: 2.5,
     borderRadius: 99,
-    backgroundColor: "rgba(255, 255, 255, 0.08)",
+    backgroundColor: "rgba(255, 255, 255, 0.07)",
     overflow: "hidden",
   })
 
@@ -584,7 +569,7 @@ export function attachStudioUI(
     inspectorRow,
     paletteRow,
     UIRow(moodBtn, bpmBtn, gyroBtn, concertBtn, captureBtn, muteBtn).style({
-      gap: 3,
+      gap: 4,
       justifyContent: "center",
       alignItems: "center",
       flexWrap: "wrap",
@@ -594,24 +579,24 @@ export function attachStudioUI(
       bottom: "safe-bottom",
       left: 8,
       right: 8,
-      paddingTop: 8,
-      paddingBottom: 10,
-      paddingHorizontal: 6,
+      paddingTop: 7,
+      paddingBottom: 9,
+      paddingHorizontal: 8,
       gap: 7,
-      borderRadius: 20,
-      backgroundColor: IS_OPAQUE_HUD ? "rgba(8, 13, 30, 0.92)" : "rgba(8, 13, 30, 0.82)",
+      borderRadius: 18,
+      backgroundColor: IS_OPAQUE_HUD ? "rgba(11, 14, 22, 0.94)" : "rgba(11, 14, 22, 0.84)",
       backdropBlur: HUD_BAR_BLUR,
       borderWidth: 1,
-      borderColor: "rgba(148, 163, 184, 0.18)",
+      borderColor: "rgba(255, 255, 255, 0.08)",
       colorScheme: "dark",
     })
     .named("hud-bottom")
 
-  // --- Concert Mode Floating Controls ---
+  // --- Concert Mode Floating Controls (calm minimalist hardware pills) ---
   const concertChordText = UIText("Живой Концерт · Эфир · 88 BPM").style({
-    color: "#fde047",
+    color: "#cbd5e1",
     fontSize: 11,
-    fontWeight: 700,
+    fontWeight: 600,
     textAlign: "center",
   })
 
@@ -619,45 +604,42 @@ export function attachStudioUI(
     UIColumn(
       concertChordText,
       UIRow(
-        UIButton(UIText("Волна").style({ color: "#fde047", fontSize: 12, fontWeight: 700 }))
+        UIButton(UIText("Волна").style({ color: "#0b0e16", fontSize: 11.5, fontWeight: 700 }))
           .style({
-            paddingVertical: 8,
-            paddingHorizontal: 13,
+            paddingVertical: 7,
+            paddingHorizontal: 14,
             borderRadius: 99,
-            backgroundColor: IS_OPAQUE_HUD ? "rgba(32, 26, 12, 0.9)" : "rgba(250, 204, 21, 0.18)",
-            backdropBlur: HUD_BLUR,
-            borderWidth: 1,
-            borderColor: "rgba(250, 204, 21, 0.45)",
+            backgroundColor: "#f1f5f9",
           })
           .onClick(() => engine.triggerArpeggioBurst()),
-        UIButton(UIText("Фото").style({ color: "#38bdf8", fontSize: 12, fontWeight: 700 }))
+        UIButton(UIText("Фото").style({ color: "#e2e8f0", fontSize: 11.5, fontWeight: 600 }))
           .style({
-            paddingVertical: 8,
+            paddingVertical: 7,
             paddingHorizontal: 13,
             borderRadius: 99,
-            backgroundColor: IS_OPAQUE_HUD ? "rgba(15, 23, 42, 0.92)" : "rgba(15, 23, 42, 0.78)",
+            backgroundColor: IS_OPAQUE_HUD ? "rgba(16, 20, 32, 0.94)" : "rgba(16, 20, 32, 0.82)",
             backdropBlur: HUD_BLUR,
             borderWidth: 1,
-            borderColor: "rgba(56, 189, 248, 0.45)",
+            borderColor: "rgba(255, 255, 255, 0.1)",
           })
           .onClick(() => {
             void engine.captureAndShare()
           }),
         UIButton(
           UIText("Вернуть панель").style({
-            color: "#f8fafc",
-            fontSize: 12,
-            fontWeight: 700,
+            color: "#e2e8f0",
+            fontSize: 11.5,
+            fontWeight: 600,
           }),
         )
           .style({
-            paddingVertical: 8,
+            paddingVertical: 7,
             paddingHorizontal: 14,
             borderRadius: 99,
-            backgroundColor: IS_OPAQUE_HUD ? "rgba(15, 23, 42, 0.92)" : "rgba(15, 23, 42, 0.78)",
+            backgroundColor: IS_OPAQUE_HUD ? "rgba(16, 20, 32, 0.94)" : "rgba(16, 20, 32, 0.82)",
             backdropBlur: HUD_BLUR,
             borderWidth: 1,
-            borderColor: "rgba(168, 85, 247, 0.45)",
+            borderColor: "rgba(255, 255, 255, 0.1)",
           })
           .named("btn-exit-concert")
           .onClick(() => {
@@ -1130,9 +1112,11 @@ export function attachStudioUI(
   let lastResColor = ""
   let lastRingText = ""
 
+  let lastActivePreset = ""
+
   const updateResonance = (pct: number, overdrive: boolean) => {
     const clamped = Math.max(0, Math.min(100, pct))
-    const color = overdrive ? "#fde047" : MOOD_THEMES[engine.mood].primaryHex
+    const color = overdrive ? "#facc15" : "#e2e8f0"
     if (clamped === lastResPct && color === lastResColor) return
     lastResPct = clamped
     lastResColor = color
@@ -1177,16 +1161,20 @@ export function attachStudioUI(
     if (engine.concertMode) return
 
     const isHarmony = engine.mode === "harmony"
-    if (isHarmony !== lastIsHarmony || engine.mood !== lastMood) {
-      modeHarmonyBtn.style({
-        backgroundColor: isHarmony ? theme.primaryHex : "transparent",
-      })
-      modeSandboxBtn.style({
-        backgroundColor: !isHarmony ? theme.primaryHex : "transparent",
-      })
-    }
     if (isHarmony !== lastIsHarmony) {
       lastIsHarmony = isHarmony
+      modeHarmonyBtn.style({
+        backgroundColor: isHarmony ? "#f1f5f9" : "transparent",
+      })
+      modeHarmonyText.style({
+        color: isHarmony ? "#0b0e16" : "#94a3b8",
+      })
+      modeSandboxBtn.style({
+        backgroundColor: !isHarmony ? "#f1f5f9" : "transparent",
+      })
+      modeSandboxText.style({
+        color: !isHarmony ? "#0b0e16" : "#94a3b8",
+      })
       harmonyBar.style({ display: isHarmony ? "flex" : "none" })
       sandboxBar.style({ display: !isHarmony ? "flex" : "none" })
       paletteRow.style({ display: !isHarmony ? "flex" : "none" })
@@ -1207,23 +1195,35 @@ export function attachStudioUI(
           dot.style({
             width: current ? 15 : solved ? 9 : 5,
             backgroundColor: solved
-              ? "#fde047"
+              ? "#eab308"
               : current
-                ? theme.primaryHex
-                : "rgba(148, 163, 184, 0.32)",
+                ? "#f8fafc"
+                : "rgba(255, 255, 255, 0.2)",
           })
         })
       }
     } else {
       const titlePart = engine.activeTitle || "Свободный синтез"
+      if (titlePart !== lastActivePreset) {
+        lastActivePreset = titlePart
+        for (const item of presetBtnEntries) {
+          const active = item.title === titlePart
+          item.btn.style({
+            backgroundColor: active ? "rgba(255, 255, 255, 0.18)" : "rgba(255, 255, 255, 0.055)",
+          })
+          item.txt.style({
+            color: active ? "#ffffff" : "#94a3b8",
+          })
+        }
+      }
       let nextHint: string
       let nextColor: string
       if (engine.overdriveTimer > 0) {
         nextHint = `• РЕЗОНАНС СВЕРХНОВОЙ · ${titlePart}`
-        nextColor = "#fde047"
+        nextColor = "#facc15"
       } else if (engine.conductorMode) {
         nextHint = "Кисть: проведи пальцем — нарисуешь световой мост"
-        nextColor = "#7dd3fc"
+        nextColor = "#e2e8f0"
       } else {
         nextHint = `${titlePart} · Свайп — веер · Кисть — мосты`
         nextColor = "#94a3b8"
@@ -1241,10 +1241,10 @@ export function attachStudioUI(
     if (engine.conductorMode !== lastConductor) {
       lastConductor = engine.conductorMode
       conductorBtnText.text = engine.conductorMode ? "Кисть*" : "Кисть"
-      conductorBtnText.style({ color: engine.conductorMode ? "#090e1f" : "#e2e8f0" })
+      conductorBtnText.style({ color: engine.conductorMode ? "#0b0e16" : "#f8fafc" })
       conductorBtn.style({
-        backgroundColor: engine.conductorMode ? "#fde047" : "rgba(56, 189, 248, 0.14)",
-        borderColor: engine.conductorMode ? "#fde047" : "rgba(56, 189, 248, 0.42)",
+        backgroundColor: engine.conductorMode ? "#facc15" : "rgba(255, 255, 255, 0.13)",
+        borderColor: engine.conductorMode ? "#facc15" : "rgba(255, 255, 255, 0.16)",
       })
     }
 

@@ -58,6 +58,7 @@ class AetherSoundEngine {
   private _lastChordTime = 0
   private _lastBassTime = 0
   private _lastVibrateTime = 0
+  private _melodyCursor = 4
 
   async init(): Promise<void> {
     if (this._ready || this._fallbackReady) return
@@ -252,17 +253,17 @@ class AetherSoundEngine {
     ambBus.volume = 0.22
 
     if (mood === "aether") {
-      synthBus.reverb = { roomSize: 0.88, damping: 0.28, width: 1.0, mix: 0.42, preDelay: 0.022 }
-      synthBus.echo = { delay: 0.28, decay: 0.36, mix: 0.2 }
+      synthBus.reverb = { roomSize: 0.9, damping: 0.42, width: 1.0, mix: 0.46, preDelay: 0.024 }
+      synthBus.echo = { delay: 0.34, decay: 0.32, mix: 0.18 }
     } else if (mood === "neon") {
-      synthBus.reverb = { roomSize: 0.68, damping: 0.24, width: 0.95, mix: 0.3 }
-      synthBus.echo = { delay: 0.2, decay: 0.46, mix: 0.28 }
+      synthBus.reverb = { roomSize: 0.74, damping: 0.38, width: 0.95, mix: 0.36 }
+      synthBus.echo = { delay: 0.26, decay: 0.38, mix: 0.22 }
     } else if (mood === "solar") {
-      synthBus.reverb = { roomSize: 0.9, damping: 0.34, width: 1.0, mix: 0.44, preDelay: 0.026 }
-      synthBus.echo = { delay: 0.32, decay: 0.38, mix: 0.22 }
+      synthBus.reverb = { roomSize: 0.92, damping: 0.44, width: 1.0, mix: 0.48, preDelay: 0.028 }
+      synthBus.echo = { delay: 0.36, decay: 0.34, mix: 0.2 }
     } else {
-      synthBus.reverb = { roomSize: 0.56, damping: 0.5, width: 0.85, mix: 0.26, preDelay: 0.012 }
-      synthBus.echo = { delay: 0.34, decay: 0.26, mix: 0.16 }
+      synthBus.reverb = { roomSize: 0.68, damping: 0.56, width: 0.88, mix: 0.34, preDelay: 0.016 }
+      synthBus.echo = { delay: 0.38, decay: 0.24, mix: 0.14 }
     }
     ambBus.reverb = "hall"
   }
@@ -271,9 +272,9 @@ class AetherSoundEngine {
     if (this._muted) return
     if (audio.supported && this.drone && !this.droneVoice?.playing) {
       this.droneVoice = audio.play(this.drone, {
-        volume: 0.22,
+        volume: 0.16,
         loop: true,
-        fade: 1.2,
+        fade: 1.4,
         priority: 10,
         bus: "aether-amb",
       })
@@ -285,7 +286,7 @@ class AetherSoundEngine {
       this.fallbackDrone &&
       (!this._droneStarted || !this.fallbackDrone.playing)
     ) {
-      this.fallbackDrone.volume = 0.18
+      this.fallbackDrone.volume = 0.13
       this.fallbackDrone.play()
       this._droneStarted = true
     }
@@ -307,9 +308,9 @@ class AetherSoundEngine {
     arWorldPos?: [number, number, number],
   ): number {
     const now = Time.unscaledNow
-    const minInterval = audio.supported ? 0.022 : PERF.fallbackNoteInterval
+    const minInterval = audio.supported ? 0.055 : Math.max(0.095, PERF.fallbackNoteInterval)
     if (now - this._lastNoteTime < minInterval) return 0
-    const isHarmonicCluster = now - this._lastNoteTime < 0.17
+    const isHarmonicCluster = now - this._lastNoteTime < 0.22
     this._lastNoteTime = now
 
     const theme = MOOD_THEMES[this._mood]
@@ -320,17 +321,20 @@ class AetherSoundEngine {
     const baseIdx =
       noteOverride !== undefined
         ? Math.abs(noteOverride) % palette.length
-        : Math.min(palette.length - 1, Math.floor(normY * (palette.length - 2) + normX * 2.2))
+        : Math.min(palette.length - 1, Math.floor(normY * (palette.length - 2) + normX * 2.0))
 
+    // Keep all notes inside the lush, warm velvety sweet spot (C3..E5, never shrill high whistles!)
     let semitones = palette[baseIdx] ?? 0
-    if (kind === "bumper") semitones += 7
-    if (kind === "splitter") semitones += 12
-    if (kind === "ring") semitones += 12
+    if (kind === "bumper") semitones = Math.min(12, semitones)
+    if (kind === "splitter") semitones += 7
+    if (kind === "ring") semitones += 7
     if (kind === "portal") semitones += 5
+    while (semitones > 16) semitones -= 12
+    while (semitones < -12) semitones += 12
 
     const pitch = Math.pow(2, semitones / 12)
-    const velGain = Math.max(0.36, Math.min(0.96, speed / 8.5))
-    const stereoPan = Math.max(-0.85, Math.min(0.85, localPos[0] / 3.1))
+    const velGain = Math.max(0.28, Math.min(0.76, 0.24 + (speed / 10.5) * 0.52))
+    const stereoPan = Math.max(-0.75, Math.min(0.75, localPos[0] / 3.3))
 
     if (!this._muted) {
       if (this._ready && audio.supported) {
@@ -465,10 +469,15 @@ class AetherSoundEngine {
     }
     if (activeCount >= PERF.fallbackMaxVoices) return
 
-    let idx = Math.abs(degree) % len
+    // Step smoothly along warm melodic intervals so rapid bounces sing a real phrase instead of random jumps
+    const targetIdx = Math.abs(degree) % len
+    const delta = targetIdx - this._melodyCursor
+    const step = delta === 0 ? (kind === "ring" ? 2 : 1) : Math.max(-2, Math.min(2, delta))
+    let idx = Math.max(1, Math.min(len - 2, this._melodyCursor + step))
     if (kind === "portal") idx = Math.min(len - 1, idx + 1)
-    if (kind === "bumper") idx = Math.min(len - 1, idx + 2)
-    if (kind === "ring") idx = Math.min(len - 1, idx + 3)
+    if (kind === "ring") idx = Math.min(len - 1, idx + 2)
+    if (kind === "bumper") idx = Math.max(0, idx - 2)
+    this._melodyCursor = idx
 
     // Prefer a nearby idle harmonic player over interrupting an actively decoding MediaPlayer
     if (this.fallbackNoteBusyUntil[idx] > now) {
@@ -480,12 +489,12 @@ class AetherSoundEngine {
     }
 
     const player = this.fallbackNotes[idx]
-    const targetVol = velGain * 0.85
+    const targetVol = velGain * 0.72
     if (Math.abs(targetVol - this.fallbackNoteLastVol[idx]) > 0.04) {
       player.volume = targetVol
       this.fallbackNoteLastVol[idx] = targetVol
     }
-    this.fallbackNoteBusyUntil[idx] = now + 0.55
+    this.fallbackNoteBusyUntil[idx] = now + 0.72
     player.time = 0
     player.play()
   }
