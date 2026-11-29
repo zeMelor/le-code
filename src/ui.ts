@@ -23,19 +23,20 @@ import {
   type PuzzleRule,
 } from "./types"
 
-// Minimalist Obsidian & Champagne-Gold Design System (zero rainbow neon clutter)
-const C_BG = PERF.opaqueHudBg ? "rgba(10, 12, 18, 0.92)" : "rgba(10, 12, 18, 0.78)"
-const C_MODAL_BG = "rgba(11, 13, 20, 0.97)"
+// Minimalist Obsidian & Alabaster Design System (calm monochrome studio hardware, zero cheap mustard/neon)
+const C_BG = PERF.opaqueHudBg ? "rgba(10, 12, 18, 0.93)" : "rgba(10, 12, 18, 0.8)"
+const C_MODAL_BG = "rgba(12, 14, 21, 0.97)"
 const C_SURFACE = "rgba(255, 255, 255, 0.06)"
-const C_SURFACE_HI = "rgba(255, 255, 255, 0.12)"
-const C_BORDER = "rgba(255, 255, 255, 0.1)"
-const C_BORDER_HI = "rgba(255, 255, 255, 0.22)"
-const C_INK = "#f4f4f6"
-const C_MUTED = "#8a92a4"
+const C_SURFACE_HI = "rgba(255, 255, 255, 0.13)"
+const C_BORDER = "rgba(255, 255, 255, 0.09)"
+const C_BORDER_HI = "rgba(255, 255, 255, 0.2)"
+const C_INK = "#f4f5f7"
+const C_MUTED = "#8b93a5"
 const C_DARK = "#090b11"
-const C_GOLD = "#e8c56b"
-const C_GOLD_DIM = "rgba(232, 197, 107, 0.16)"
-const C_GOLD_BORDER = "rgba(232, 197, 107, 0.45)"
+const C_ACCENT = "#f4f5f7"
+const C_ACCENT_SOFT = "rgba(255, 255, 255, 0.11)"
+const C_ACCENT_BORDER = "rgba(255, 255, 255, 0.2)"
+const C_SOLVED = "#38bdf8"
 
 const HUD_BLUR = PERF.hudBlur
 const HUD_BAR_BLUR = PERF.hudBarBlur
@@ -192,7 +193,7 @@ export function attachStudioUI(
   })
 
   const ruleTagText = UIText("Поток").style({
-    color: C_GOLD,
+    color: "#cbd5e1",
     fontSize: 10,
     fontWeight: 700,
   })
@@ -200,9 +201,16 @@ export function attachStudioUI(
     paddingVertical: 2,
     paddingHorizontal: 6,
     borderRadius: 6,
-    backgroundColor: C_GOLD_DIM,
+    backgroundColor: C_ACCENT_SOFT,
     borderWidth: 1,
-    borderColor: C_GOLD_BORDER,
+    borderColor: C_BORDER,
+  })
+
+  const levelHintText = UIText("Сдвинь призму влево в контур").style({
+    color: C_MUTED,
+    fontSize: 10.5,
+    fontWeight: 500,
+    textAlign: "center",
   })
 
   const prevLvlBtn = UIButton(UIText("‹").style({ color: C_INK, fontSize: 16, fontWeight: 700 }))
@@ -283,6 +291,7 @@ export function attachStudioUI(
       }),
       UIRow(hintBtn, nextLvlBtn).style({ gap: 4, alignItems: "center" }),
     ).style({ justifyContent: "space-between", alignItems: "center", width: "100%", gap: 4 }),
+    levelHintText,
     progressTrack,
   ).style({
     gap: 5,
@@ -365,15 +374,13 @@ export function attachStudioUI(
       engine.toggleHint()
     })
 
-  const genNewBtn = UIButton(UIText("Новый").style({ color: C_GOLD, fontSize: 10.5, fontWeight: 800 }))
+  const genNewBtn = UIButton(UIText("Новый").style({ color: C_DARK, fontSize: 10.5, fontWeight: 800 }))
     .style({
       paddingVertical: 4,
-      paddingHorizontal: 9,
+      paddingHorizontal: 10,
       borderRadius: 7,
-      backgroundColor: C_GOLD_DIM,
-      borderWidth: 1,
-      borderColor: C_GOLD_BORDER,
-      $pressed: { opacity: 0.75 },
+      backgroundColor: C_ACCENT,
+      $pressed: { opacity: 0.78 },
     })
     .named("btn-gen-new")
     .onClick(() => {
@@ -406,16 +413,23 @@ export function attachStudioUI(
     borderColor: C_BORDER,
   })
 
-  // --- Top Row 2C: Sandbox Preset Strip (strictly monochrome, 1 crisp line) ---
-  const makePresetBtn = (idx: number, label: string) =>
-    UIButton(UIText(label).style({ color: C_INK, fontSize: 10, fontWeight: 600 }))
+  // --- Top Row 2C: Sandbox Preset Strip (strictly monochrome, clear active selection highlight!) ---
+  const presetBtnItems: Array<{
+    title: string
+    btn: ReturnType<typeof UIButton>
+    lbl: ReturnType<typeof UIText>
+  }> = []
+
+  const makePresetBtn = (idx: number, label: string) => {
+    const lbl = UIText(label).style({ color: C_MUTED, fontSize: 10, fontWeight: 700 })
+    const btn = UIButton(lbl)
       .style({
         paddingVertical: 4,
         paddingHorizontal: 7,
         borderRadius: 7,
-        backgroundColor: C_SURFACE,
+        backgroundColor: "transparent",
         borderWidth: 1,
-        borderColor: C_BORDER,
+        borderColor: "transparent",
         $pressed: { opacity: 0.75 },
       })
       .named(`preset-${idx}`)
@@ -423,15 +437,19 @@ export function attachStudioUI(
         soundEngine.playUiTick()
         engine.loadPreset(idx)
       })
+    presetBtnItems.push({ title: SANDBOX_PRESETS[idx]?.title ?? label, btn, lbl })
+    return btn
+  }
 
-  const clearBtn = UIButton(UIText("Чисто").style({ color: C_MUTED, fontSize: 10, fontWeight: 600 }))
+  const clearBtnLabel = UIText("Чисто").style({ color: C_MUTED, fontSize: 10, fontWeight: 600 })
+  const clearBtn = UIButton(clearBtnLabel)
     .style({
       paddingVertical: 4,
       paddingHorizontal: 7,
       borderRadius: 7,
       backgroundColor: "transparent",
       borderWidth: 1,
-      borderColor: C_BORDER,
+      borderColor: "transparent",
       $pressed: { opacity: 0.75 },
     })
     .named("btn-clear")
@@ -475,7 +493,7 @@ export function attachStudioUI(
 
   // --- Bottom Inspector Row (precision +-5 deg + +-15 deg rotation!) ---
   const selTitleText = UIText("Призма · -20°").style({
-    color: C_GOLD,
+    color: C_INK,
     fontSize: 11,
     fontWeight: 700,
   })
@@ -539,7 +557,7 @@ export function attachStudioUI(
       borderRadius: 10,
       backgroundColor: "rgba(255, 255, 255, 0.05)",
       borderWidth: 1,
-      borderColor: C_GOLD_BORDER,
+      borderColor: C_ACCENT_BORDER,
     })
     .named("hud-inspector")
 
@@ -578,7 +596,7 @@ export function attachStudioUI(
       paddingVertical: 6,
       paddingHorizontal: 18,
       borderRadius: 8,
-      backgroundColor: C_GOLD,
+      backgroundColor: C_ACCENT,
       $pressed: { opacity: 0.82 },
     })
     .named("btn-launch")
@@ -664,7 +682,7 @@ export function attachStudioUI(
     })
 
   const instBtnText = UIText(INSTRUMENT_LABELS[soundEngine.instrument]).style({
-    color: C_GOLD,
+    color: C_INK,
     fontSize: 9.5,
     fontWeight: 700,
   })
@@ -673,9 +691,9 @@ export function attachStudioUI(
       paddingVertical: 4,
       paddingHorizontal: 6,
       borderRadius: 7,
-      backgroundColor: C_GOLD_DIM,
+      backgroundColor: C_SURFACE_HI,
       borderWidth: 1,
-      borderColor: C_GOLD_BORDER,
+      borderColor: C_BORDER_HI,
       $pressed: { opacity: 0.75 },
     })
     .named("btn-instrument")
@@ -739,7 +757,7 @@ export function attachStudioUI(
     .onClick(() => {
       const muted = soundEngine.toggleMute()
       muteLabel.text = muted ? "Тихо" : "Звук"
-      muteLabel.style({ color: muted ? C_GOLD : C_MUTED })
+      muteLabel.style({ color: muted ? C_INK : C_MUTED })
     })
 
   // Ultra-slim 2px resonance hairline (shown in Flow & Sandbox only)
@@ -803,7 +821,7 @@ export function attachStudioUI(
             paddingVertical: 7,
             paddingHorizontal: 14,
             borderRadius: 9,
-            backgroundColor: C_GOLD,
+            backgroundColor: C_ACCENT,
           })
           .onClick(() => engine.triggerArpeggioBurst()),
         UIButton(UIText("Фото").style({ color: C_INK, fontSize: 11.5, fontWeight: 700 }))
@@ -843,18 +861,25 @@ export function attachStudioUI(
     colorScheme: "dark",
   })
 
-  // --- Minimal Victory Modal ---
+  // --- Minimal Victory Modal (crisp monochrome editorial card, zero cheap mustard) ---
+  const victoryKicker = UIText("ЭТАП ЗАВЕРШЁН").style({
+    color: C_MUTED,
+    fontSize: 10,
+    fontWeight: 700,
+    letterSpacing: 1.6,
+    textAlign: "center",
+  })
   const victoryHeadline = UIText("ПРОЙДЕНО").style({
-    color: C_GOLD,
-    fontSize: 15,
+    color: C_INK,
+    fontSize: 18,
     fontWeight: 800,
-    letterSpacing: 1.4,
+    letterSpacing: 0.6,
     textAlign: "center",
   })
   const victoryBody = UIText("").style({
     color: C_MUTED,
     fontSize: 12.5,
-    fontWeight: 600,
+    fontWeight: 500,
     textAlign: "center",
   })
   const victoryNextLabel = UIText("Дальше →").style({
@@ -865,9 +890,9 @@ export function attachStudioUI(
   const victoryNextBtn = UIButton(victoryNextLabel)
     .style({
       paddingVertical: 9,
-      paddingHorizontal: 16,
-      borderRadius: 9,
-      backgroundColor: C_GOLD,
+      paddingHorizontal: 18,
+      borderRadius: 10,
+      backgroundColor: C_ACCENT,
       $pressed: { opacity: 0.85 },
     })
     .named("btn-next-level")
@@ -889,7 +914,7 @@ export function attachStudioUI(
     .style({
       paddingVertical: 9,
       paddingHorizontal: 14,
-      borderRadius: 9,
+      borderRadius: 10,
       backgroundColor: C_SURFACE,
       borderWidth: 1,
       borderColor: C_BORDER,
@@ -903,20 +928,21 @@ export function attachStudioUI(
 
   const victoryModal = UIWidget(
     UIColumn(
+      victoryKicker,
       victoryHeadline,
       victoryBody,
-      UIRow(victoryStayBtn, victoryNextBtn).style({ gap: 8, marginTop: 6, justifyContent: "center" }),
+      UIRow(victoryStayBtn, victoryNextBtn).style({ gap: 8, marginTop: 8, justifyContent: "center" }),
     ).style({
-      width: 300,
-      padding: 18,
-      gap: 8,
+      width: 304,
+      padding: 20,
+      gap: 6,
       alignItems: "center",
-      borderRadius: 16,
+      borderRadius: 18,
       backgroundColor: C_MODAL_BG,
       backdropBlur: HUD_MODAL_BLUR,
       borderWidth: 1,
-      borderColor: C_GOLD_BORDER,
-      boxShadow: "0 16px 40px rgba(0,0,0,0.6)",
+      borderColor: C_BORDER_HI,
+      boxShadow: "0 18px 44px rgba(0,0,0,0.65)",
     }),
   )
     .style({
@@ -1021,7 +1047,7 @@ export function attachStudioUI(
       paddingVertical: 9,
       paddingHorizontal: 14,
       borderRadius: 9,
-      backgroundColor: C_GOLD,
+      backgroundColor: C_ACCENT,
       $pressed: { opacity: 0.85 },
     })
     .named("btn-ai-go")
@@ -1148,7 +1174,7 @@ export function attachStudioUI(
       paddingVertical: 8,
       paddingHorizontal: 12,
       borderRadius: 9,
-      backgroundColor: C_GOLD,
+      backgroundColor: C_ACCENT,
       $pressed: { opacity: 0.85 },
     })
     .named("btn-publish")
@@ -1301,6 +1327,7 @@ export function attachStudioUI(
   let lastGyro: boolean | null = null
   let lastLevelKey = ""
   let lastGenKey = ""
+  let lastSandboxPresetKey = ""
   let lastActionKey = ""
   let lastZoomKey = ""
   let lastHintState: boolean | null = null
@@ -1311,7 +1338,7 @@ export function attachStudioUI(
 
   const updateResonance = (pct: number, overdrive: boolean) => {
     const clamped = Math.max(0, Math.min(100, pct))
-    const color = overdrive ? C_GOLD : C_INK
+    const color = overdrive ? C_SOLVED : C_INK
     if (clamped === lastResPct && color === lastResColor) return
     lastResPct = clamped
     lastResColor = color
@@ -1388,13 +1415,38 @@ export function attachStudioUI(
         const num = String(engine.levelIndex + 1).padStart(2, "0")
         levelTitleText.text = `${num}/${HARMONY_LEVELS.length} · ${def.title}`
         ruleTagText.text = def.rule === "keepalive" ? `${def.surviveSeconds ?? 8} с` : RULE_SHORT[def.rule]
+        levelHintText.text = def.hint
         progressBars.forEach((bar, i) => {
           const solved = engine.solvedLevels.has(i)
           const current = i === engine.levelIndex
           bar.style({
-            backgroundColor: solved ? C_GOLD : current ? C_INK : "rgba(255, 255, 255, 0.12)",
+            backgroundColor: solved ? C_SOLVED : current ? C_INK : "rgba(255, 255, 255, 0.12)",
           })
         })
+      }
+    }
+
+    // Sandbox active preset highlight
+    if (isSandbox) {
+      const pKey = engine.activeTitle || ""
+      if (pKey !== lastSandboxPresetKey) {
+        lastSandboxPresetKey = pKey
+        let anyMatched = false
+        for (const item of presetBtnItems) {
+          const on = item.title === pKey
+          if (on) anyMatched = true
+          item.btn.style({
+            backgroundColor: on ? C_INK : "transparent",
+            borderColor: on ? C_INK : "transparent",
+          })
+          item.lbl.style({ color: on ? C_DARK : C_MUTED })
+        }
+        const isClean = !anyMatched && (pKey === "Чистый лист" || engine.pieces.length === 0)
+        clearBtn.style({
+          backgroundColor: isClean ? C_SURFACE_HI : "transparent",
+          borderColor: isClean ? C_BORDER_HI : "transparent",
+        })
+        clearBtnLabel.style({ color: isClean ? C_INK : C_MUTED })
       }
     }
 
@@ -1412,11 +1464,11 @@ export function attachStudioUI(
         for (const d of genDiffButtons) {
           const on = d.diff === engine.genDifficulty
           d.btn.style({
-            backgroundColor: on ? C_GOLD_DIM : C_SURFACE,
+            backgroundColor: on ? C_INK : C_SURFACE,
             borderWidth: 1,
-            borderColor: on ? C_GOLD_BORDER : "transparent",
+            borderColor: on ? C_INK : "transparent",
           })
-          d.lbl.style({ color: on ? C_GOLD : C_MUTED })
+          d.lbl.style({ color: on ? C_DARK : C_MUTED })
         }
       }
     }
@@ -1424,9 +1476,9 @@ export function attachStudioUI(
     // Hint button highlight
     if (isPuzzle && engine.hintVisible !== lastHintState) {
       lastHintState = engine.hintVisible
-      const hBg = engine.hintVisible ? C_GOLD_DIM : C_SURFACE
-      const hBorder = engine.hintVisible ? C_GOLD_BORDER : C_BORDER
-      const hCol = engine.hintVisible ? C_GOLD : C_MUTED
+      const hBg = engine.hintVisible ? C_INK : C_SURFACE
+      const hBorder = engine.hintVisible ? C_INK : C_BORDER
+      const hCol = engine.hintVisible ? C_DARK : C_MUTED
       hintBtn.style({ backgroundColor: hBg, borderColor: hBorder })
       hintBtnLabel.style({ color: hCol })
       genHintBtn.style({ backgroundColor: hBg, borderColor: hBorder })
@@ -1448,11 +1500,11 @@ export function attachStudioUI(
         launchBtnLabel.text = running ? "СТОП" : "ПУСК"
         launchBtnLabel.style({ color: running ? C_INK : C_DARK })
         launchBtn.style({
-          backgroundColor: running ? C_SURFACE_HI : C_GOLD,
+          backgroundColor: running ? C_SURFACE_HI : C_ACCENT,
           borderWidth: running ? 1 : 0,
           borderColor: running ? C_BORDER_HI : "transparent",
         })
-        statusTelemetryText.style({ color: running ? C_GOLD : C_INK })
+        statusTelemetryText.style({ color: running ? C_SOLVED : C_INK })
       } else {
         statusTelemetryText.style({ color: C_INK })
       }
@@ -1465,11 +1517,11 @@ export function attachStudioUI(
       lastZoomKey = zoomKey
       zoomBtn.style({
         display: canZoom ? "flex" : "none",
-        backgroundColor: engine.cameraZoomed ? C_GOLD_DIM : C_SURFACE,
-        borderColor: engine.cameraZoomed ? C_GOLD_BORDER : C_BORDER,
+        backgroundColor: engine.cameraZoomed ? C_INK : C_SURFACE,
+        borderColor: engine.cameraZoomed ? C_INK : C_BORDER,
       })
       zoomBtnText.text = engine.cameraZoomed ? "Обзор" : "Зум"
-      zoomBtnText.style({ color: engine.cameraZoomed ? C_GOLD : C_MUTED })
+      zoomBtnText.style({ color: engine.cameraZoomed ? C_DARK : C_MUTED })
     }
 
     if (engine.conductorMode !== lastConductor) {
@@ -1477,8 +1529,8 @@ export function attachStudioUI(
       conductorBtnText.text = engine.conductorMode ? "Кисть*" : "Кисть"
       conductorBtnText.style({ color: engine.conductorMode ? C_DARK : C_INK })
       conductorBtn.style({
-        backgroundColor: engine.conductorMode ? C_GOLD : C_SURFACE,
-        borderColor: engine.conductorMode ? C_GOLD : C_BORDER,
+        backgroundColor: engine.conductorMode ? C_ACCENT : C_SURFACE,
+        borderColor: engine.conductorMode ? C_ACCENT : C_BORDER,
       })
     }
 
@@ -1497,7 +1549,7 @@ export function attachStudioUI(
     if (engine.gyroEnabled !== lastGyro) {
       lastGyro = engine.gyroEnabled
       gyroText.text = engine.gyroEnabled ? "Гиро*" : "Гиро"
-      gyroText.style({ color: engine.gyroEnabled ? C_GOLD : C_MUTED })
+      gyroText.style({ color: engine.gyroEnabled ? C_INK : C_MUTED })
     }
 
     if (!isPlanned) {
@@ -1563,10 +1615,10 @@ export function attachArUI(
   const arTop = UIWidget(
     UIColumn(
       UIText("AETHER AR").style({
-        color: C_GOLD,
+        color: C_INK,
         fontSize: 12,
         fontWeight: 800,
-        letterSpacing: 1.2,
+        letterSpacing: 1.4,
         textAlign: "center",
       }),
       arSubtitle,
@@ -1590,14 +1642,14 @@ export function attachArUI(
 
   let arVisionBusy = false
 
-  const makeArBtn = (label: string, name: string, gold: boolean, onTap: () => void) =>
-    UIButton(UIText(label).style({ color: gold ? C_DARK : C_INK, fontSize: 11, fontWeight: gold ? 800 : 700 }))
+  const makeArBtn = (label: string, name: string, primary: boolean, onTap: () => void) =>
+    UIButton(UIText(label).style({ color: primary ? C_DARK : C_INK, fontSize: 11, fontWeight: primary ? 800 : 700 }))
       .style({
         paddingVertical: 7,
         paddingHorizontal: 12,
         borderRadius: 9,
-        backgroundColor: gold ? C_GOLD : C_SURFACE_HI,
-        borderWidth: gold ? 0 : 1,
+        backgroundColor: primary ? C_ACCENT : C_SURFACE_HI,
+        borderWidth: primary ? 0 : 1,
         borderColor: C_BORDER_HI,
       })
       .named(name)
