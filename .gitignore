@@ -35,3 +35,7 @@ build/
 # LeCodes per-checkout state (generated types + sync cursor) — not source
 .lecodes/
 tests/.artifacts/
+
+# Local screen recordings (hosted externally)
+*.mp4
+*.webm
