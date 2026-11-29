@@ -2,7 +2,13 @@ export type MoodId = "aether" | "neon" | "zen" | "solar"
 
 export type PieceKind = "prism" | "bumper" | "well" | "splitter" | "ring" | "wall" | "portal"
 
-export type GameMode = "harmony" | "sandbox"
+export type GameMode = "harmony" | "generator" | "sandbox"
+
+export type PuzzleRule = "flow" | "oneshot" | "keepalive" | "sequence"
+
+export type PreviewMode = "full" | "short" | "aim"
+
+export type AttemptPhase = "plan" | "running" | "failed" | "solved"
 
 export interface PieceSpec {
   id: string
@@ -19,6 +25,8 @@ export interface PieceSpec {
   locked?: boolean
   /** For 'ring': how many sphere passes needed to awaken */
   targetHits?: number
+  /** For 'ring' in sequence mode: 1-based activation order */
+  order?: number
   /** For 'portal': linked partner portal id */
   pairId?: string
   /** For 'portal': visual polarity ("in" = cyan gate, "out" = golden gate; works both ways!) */
@@ -42,16 +50,34 @@ export interface GuideTarget {
   size: number
 }
 
+export interface SolutionPlacement {
+  id: string
+  x: number
+  y: number
+  angle: number
+}
+
 export interface LevelDef {
   id: string
   index: number
   title: string
-  subtitle: string
   hint: string
   mood: MoodId
+  rule: PuzzleRule
+  /** Arena half-size multiplier: 1.0 = classic, 1.35 = large hall, 1.6 = grand cathedral */
+  arenaScale?: number
+  /** Trajectory preview depth: full (2+ bounces), short (1st bounce), aim (short launch vector only) */
+  previewMode?: PreviewMode
+  /** Max spheres launched per attempt in oneshot / sequence / keepalive */
+  shotBudget?: number
+  /** Seconds spheres must remain in-bounds for keepalive */
+  surviveSeconds?: number
+  /** Optional charge decay in flow mode so steady streams are required */
+  ringDecaySeconds?: number
   emitter: EmitterSpec
   pieces: PieceSpec[]
   guideTarget?: GuideTarget
+  solution?: SolutionPlacement[]
 }
 
 export interface PresetDef {
@@ -59,6 +85,7 @@ export interface PresetDef {
   title: string
   author: string
   mood: MoodId
+  arenaScale?: number
   emitter: EmitterSpec
   pieces: PieceSpec[]
 }

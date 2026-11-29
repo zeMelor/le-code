@@ -3,17 +3,66 @@
   "steps": [
     {
       "expect": {
-        "text": "I · Первая искра",
+        "text": "01/12 · Первая искра",
         "log": "AETHER:level=spark"
       }
     },
     {
-      "frames": 45
+      "frames": 40
     },
     {
       "tap": "btn-bpm",
       "expect": {
         "text": "104 BPM"
+      }
+    },
+    {
+      "tap": "lvl-next",
+      "expect": {
+        "text": "02/12 · Один выстрел",
+        "log": "AETHER:level=oneshot-intro"
+      }
+    },
+    {
+      "tap": "btn-launch",
+      "expect": {
+        "text": "СТОП",
+        "log": "AETHER:launch=oneshot:1"
+      }
+    },
+    {
+      "frames": 15
+    },
+    {
+      "tap": "btn-launch",
+      "expect": {
+        "text": "ПУСК"
+      }
+    },
+    {
+      "tap": "mode-generator",
+      "expect": {
+        "node": "btn-gen-new",
+        "log": "AETHER:gen="
+      }
+    },
+    {
+      "tap": "gen-rule-keepalive",
+      "expect": {
+        "log": "AETHER:gen=keepalive"
+      }
+    },
+    {
+      "tap": "gen-diff-3",
+      "expect": {
+        "node": "btn-zoom",
+        "log": "AETHER:gen=keepalive:d3"
+      }
+    },
+    {
+      "tap": "btn-gen-new",
+      "expect": {
+        "log": "AETHER:gen=keepalive:d3"
       }
     },
     {
@@ -26,13 +75,19 @@
     {
       "tap": "add-prism",
       "expect": {
-        "node": "rot-right"
+        "node": "rot-right-fine"
       }
     },
     {
       "tap": "rot-right",
       "expect": {
         "text": "-5°"
+      }
+    },
+    {
+      "tap": "rot-left-fine",
+      "expect": {
+        "text": "-10°"
       }
     },
     {
@@ -63,7 +118,7 @@
     {
       "tap": "preset-4",
       "expect": {
-        "text": "Вечный цикл",
+        "text": "Петля",
         "log": "AETHER:preset=perpetual-portal"
       }
     },
@@ -88,14 +143,14 @@
     {
       "tap": "btn-ai",
       "expect": {
-        "text": "AI Композитор Эфира",
+        "text": "AI Композитор",
         "node": "btn-ai-photo"
       }
     },
     {
       "tap": "ai-chip-0",
       "expect": {
-        "notText": "AI Композитор Эфира"
+        "notText": "AI Композитор"
       }
     },
     {
@@ -135,7 +190,7 @@
     {
       "tap": "mode-harmony",
       "expect": {
-        "text": "I · Первая искра"
+        "text": "02/12 · Один выстрел"
       }
     }
   ]

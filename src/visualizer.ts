@@ -87,9 +87,19 @@ export class ResonatorCanvas {
     }
   }
 
-  addImpact(worldX: number, worldY: number, normPitch: number, colorHex?: string): void {
-    const u = Math.max(0.06, Math.min(0.94, (worldX + 3.35) / 6.7))
-    const v = Math.max(0.06, Math.min(0.94, 1 - (worldY + 4.7) / 9.0))
+  addImpact(
+    worldX: number,
+    worldY: number,
+    normPitch: number,
+    colorHex?: string,
+    arenaScale = 1,
+  ): void {
+    const s = Math.max(1, arenaScale || 1)
+    const halfW = 3.35 * s
+    const bottom = 4.7 * s
+    const spanY = 9.0 * s
+    const u = Math.max(0.06, Math.min(0.94, (worldX + halfW) / (halfW * 2)))
+    const v = Math.max(0.06, Math.min(0.94, 1 - (worldY + bottom) / spanY))
     const theme = MOOD_THEMES[this.mood]
     this.ripples.push({
       u,

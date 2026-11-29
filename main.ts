@@ -93,7 +93,7 @@ engine.setCallbacks({
   onResonanceChange: (pct, overdrive) => ui.updateResonance(pct, overdrive),
   onRingProgressChange: (text) => ui.updateRingProgress(text),
   onSelectedAngleChange: (kind, deg) => ui.updateSelectedAngle(kind, deg),
-  onLevelComplete: (lvlIdx, isFinal) => ui.showVictory(lvlIdx, isFinal),
+  onLevelComplete: (info) => ui.showVictory(info),
 })
 
 // Prepare Level I state BEFORE mount() so pieces + pooled spheres/trails precompile shaders immediately!

@@ -6,21 +6,62 @@ import {
   publishCreation,
   type CreationDto,
 } from "../aether.server"
-import type { AetherEngine } from "./engine"
+import type { AetherEngine, VictoryInfo } from "./engine"
+import type { GeneratorDifficulty } from "./generator"
 import { HARMONY_LEVELS, SANDBOX_PRESETS } from "./levels"
 import { PERF } from "./perf"
 import { soundEngine } from "./sound"
-import { MOOD_THEMES, type EmitterSpec, type MoodId, type PieceKind, type PieceSpec } from "./types"
+import {
+  MOOD_THEMES,
+  type EmitterSpec,
+  type GameMode,
+  type MoodId,
+  type PieceKind,
+  type PieceSpec,
+  type PuzzleRule,
+} from "./types"
+
+// Minimalist Obsidian & Champagne-Gold Design System (zero rainbow neon clutter)
+const C_BG = PERF.opaqueHudBg ? "rgba(10, 12, 18, 0.92)" : "rgba(10, 12, 18, 0.78)"
+const C_MODAL_BG = "rgba(11, 13, 20, 0.97)"
+const C_SURFACE = "rgba(255, 255, 255, 0.06)"
+const C_SURFACE_HI = "rgba(255, 255, 255, 0.12)"
+const C_BORDER = "rgba(255, 255, 255, 0.1)"
+const C_BORDER_HI = "rgba(255, 255, 255, 0.22)"
+const C_INK = "#f4f4f6"
+const C_MUTED = "#8a92a4"
+const C_DARK = "#090b11"
+const C_GOLD = "#e8c56b"
+const C_GOLD_DIM = "rgba(232, 197, 107, 0.16)"
+const C_GOLD_BORDER = "rgba(232, 197, 107, 0.45)"
+
+const HUD_BLUR = PERF.hudBlur
+const HUD_BAR_BLUR = PERF.hudBarBlur
+const HUD_MODAL_BLUR = PERF.hudModalBlur
 
 const PIECE_LABELS: Record<PieceKind, string> = {
   prism: "Призма",
   bumper: "Батут",
-  well: "Грави-линза",
-  splitter: "Сплиттер",
+  well: "Линза",
+  splitter: "Сплит",
   ring: "Кольцо",
-  wall: "Монолит",
+  wall: "Стена",
   portal: "Портал",
 }
+
+const RULE_SHORT: Record<PuzzleRule, string> = {
+  flow: "Поток",
+  oneshot: "1 выстр",
+  keepalive: "Не урони",
+  sequence: "1→2→3",
+}
+
+const RULE_TABS: Array<{ rule: PuzzleRule; label: string }> = [
+  { rule: "oneshot", label: "1 выстр" },
+  { rule: "keepalive", label: "Не урони" },
+  { rule: "sequence", label: "Порядок" },
+  { rule: "flow", label: "Поток" },
+]
 
 const MOOD_ORDER: MoodId[] = ["aether", "neon", "zen", "solar"]
 
@@ -36,27 +77,22 @@ export interface AetherUIHandle {
   updateResonance(pct: number, overdrive: boolean): void
   updateRingProgress(text: string): void
   updateSelectedAngle(kind: PieceKind, angle: number): void
-  showVictory(levelIndex: number, isFinal: boolean): void
+  showVictory(info: VictoryInfo): void
 }
-
-const IS_OPAQUE_HUD = PERF.opaqueHudBg
-const HUD_BLUR = PERF.hudBlur
-const HUD_BAR_BLUR = PERF.hudBarBlur
-const HUD_MODAL_BLUR = PERF.hudModalBlur
 
 export function attachStudioUI(
   studioScene: Scene,
   engine: AetherEngine,
   onEnterAR: () => void,
 ): AetherUIHandle {
-  // --- Top HUD: calm monochrome studio glass (zero rainbow neon borders!) ---
-  const modeHarmonyText = UIText("Гармония").style({ color: "#0b0e16", fontSize: 11, fontWeight: 700 })
-  const modeHarmonyBtn = UIButton(modeHarmonyText)
+  // --- Top Row 1: Mode Switcher (ИГРА | ГЕН | СВОБОДА) + Platform Actions (AI · AR · Галерея) ---
+  const modeHarmonyLabel = UIText("ИГРА").style({ color: C_DARK, fontSize: 10.5, fontWeight: 800, letterSpacing: 0.4 })
+  const modeHarmonyBtn = UIButton(modeHarmonyLabel)
     .style({
       paddingVertical: 5,
       paddingHorizontal: 9,
-      borderRadius: 99,
-      backgroundColor: "#f1f5f9",
+      borderRadius: 8,
+      backgroundColor: C_INK,
       $pressed: { opacity: 0.8 },
     })
     .named("mode-harmony")
@@ -66,12 +102,30 @@ export function attachStudioUI(
       engine.loadHarmonyLevel(engine.levelIndex)
     })
 
-  const modeSandboxText = UIText("Синтез").style({ color: "#94a3b8", fontSize: 11, fontWeight: 700 })
-  const modeSandboxBtn = UIButton(modeSandboxText)
+  const modeGenLabel = UIText("ГЕН").style({ color: C_MUTED, fontSize: 10.5, fontWeight: 700, letterSpacing: 0.4 })
+  const modeGenBtn = UIButton(modeGenLabel)
     .style({
       paddingVertical: 5,
       paddingHorizontal: 9,
-      borderRadius: 99,
+      borderRadius: 8,
+      backgroundColor: "transparent",
+      $pressed: { opacity: 0.8 },
+    })
+    .named("mode-generator")
+    .onClick(() => {
+      soundEngine.playUiTick()
+      victoryModal.hide()
+      if (engine.mode !== "generator") {
+        engine.loadGeneratedPuzzle(engine.genRule, engine.genDifficulty, false)
+      }
+    })
+
+  const modeSandboxLabel = UIText("СВОБОДА").style({ color: C_MUTED, fontSize: 10.5, fontWeight: 700, letterSpacing: 0.3 })
+  const modeSandboxBtn = UIButton(modeSandboxLabel)
+    .style({
+      paddingVertical: 5,
+      paddingHorizontal: 8,
+      borderRadius: 8,
       backgroundColor: "transparent",
       $pressed: { opacity: 0.8 },
     })
@@ -84,122 +138,77 @@ export function attachStudioUI(
       }
     })
 
-  const aiBtn = UIButton(UIText("AI").style({ color: "#e2e8f0", fontSize: 11, fontWeight: 700 }))
-    .style({
-      paddingVertical: 5,
-      paddingHorizontal: 8,
-      borderRadius: 99,
-      backgroundColor: "rgba(255, 255, 255, 0.07)",
-      $pressed: { opacity: 0.75 },
-    })
-    .named("btn-ai")
-    .onClick(() => {
-      soundEngine.playUiTick()
-      aiModal.show()
-    })
+  const makeTopAction = (label: string, name: string, onTap: () => void) =>
+    UIButton(UIText(label).style({ color: C_INK, fontSize: 10.5, fontWeight: 700 }))
+      .style({
+        paddingVertical: 5,
+        paddingHorizontal: 8,
+        borderRadius: 8,
+        backgroundColor: C_SURFACE,
+        borderWidth: 1,
+        borderColor: C_BORDER,
+        $pressed: { opacity: 0.75 },
+      })
+      .named(name)
+      .onClick(() => {
+        soundEngine.playUiTick()
+        onTap()
+      })
 
-  const arBtn = UIButton(UIText("AR").style({ color: "#e2e8f0", fontSize: 11, fontWeight: 700 }))
-    .style({
-      paddingVertical: 5,
-      paddingHorizontal: 8,
-      borderRadius: 99,
-      backgroundColor: "rgba(255, 255, 255, 0.07)",
-      $pressed: { opacity: 0.75 },
-    })
-    .named("btn-ar")
-    .onClick(() => {
-      soundEngine.playUiTick()
-      onEnterAR()
-    })
+  const aiBtn = makeTopAction("AI", "btn-ai", () => aiModal.show())
+  const arBtn = makeTopAction("AR", "btn-ar", () => onEnterAR())
+  const galleryBtn = makeTopAction("Галерея", "btn-gallery", () => openGallery())
 
-  const galleryBtn = UIButton(
-    UIText("Галерея").style({ color: "#cbd5e1", fontSize: 10.5, fontWeight: 600 }),
-  )
-    .style({
-      paddingVertical: 5,
-      paddingHorizontal: 8,
-      borderRadius: 99,
-      backgroundColor: "rgba(255, 255, 255, 0.07)",
-      $pressed: { opacity: 0.75 },
-    })
-    .named("btn-gallery")
-    .onClick(() => {
-      soundEngine.playUiTick()
-      openGallery()
-    })
-
-  const muteLabel = UIText("Звук").style({ color: "#94a3b8", fontSize: 10.5, fontWeight: 600 })
-  const muteBtn = UIButton(muteLabel)
-    .style({
-      paddingVertical: 5,
-      paddingHorizontal: 7,
-      borderRadius: 99,
-      backgroundColor: "rgba(255, 255, 255, 0.055)",
-      $pressed: { opacity: 0.75 },
-    })
-    .named("btn-mute")
-    .onClick(() => {
-      const muted = soundEngine.toggleMute()
-      muteLabel.text = muted ? "Тихо" : "Звук"
-      muteLabel.style({ color: muted ? "#f87171" : "#94a3b8" })
-    })
-
-  const captureBtn = UIButton(
-    UIText("Фото").style({ color: "#cbd5e1", fontSize: 10.5, fontWeight: 600 }),
-  )
-    .style({
-      paddingVertical: 5,
-      paddingHorizontal: 7,
-      borderRadius: 99,
-      backgroundColor: "rgba(255, 255, 255, 0.055)",
-      $pressed: { opacity: 0.75 },
-    })
-    .named("btn-capture")
-    .onClick(() => {
-      void engine.captureAndShare()
-    })
-
-  // --- Harmony Sub-bar ---
-  const levelTitleText = UIText("I · Первая искра").style({
-    color: "#f8fafc",
-    fontSize: 13.5,
-    fontWeight: 700,
-    textAlign: "center",
-  })
-  const ringBadgeText = UIText("Резонанс: 0/4").style({
-    color: "#fde047",
-    fontSize: 11.5,
-    fontWeight: 700,
-    textAlign: "center",
-  })
-  const progressDotNodes = HARMONY_LEVELS.map((_, i) =>
-    UIRow().style({
-      width: i === 0 ? 15 : 5,
-      height: 5,
-      borderRadius: 99,
-      backgroundColor: i === 0 ? "#38bdf8" : "rgba(148, 163, 184, 0.32)",
+  const topRowMain = UIRow(
+    UIRow(modeHarmonyBtn, modeGenBtn, modeSandboxBtn).style({
+      backgroundColor: "rgba(255, 255, 255, 0.04)",
+      borderRadius: 10,
+      padding: 2,
+      borderWidth: 1,
+      borderColor: C_BORDER,
+      gap: 1,
     }),
-  )
-  const progressDotsRow = UIRow(...progressDotNodes).style({
-    gap: 5,
+    UIRow(aiBtn, arBtn, galleryBtn).style({ alignItems: "center", gap: 4 }),
+  ).style({
+    justifyContent: "space-between",
     alignItems: "center",
-    justifyContent: "center",
-    marginTop: 2,
+    paddingVertical: 4,
+    paddingHorizontal: 6,
+    borderRadius: 12,
+    backgroundColor: C_BG,
+    backdropBlur: HUD_BAR_BLUR,
+    borderWidth: 1,
+    borderColor: C_BORDER,
   })
-  const subtitleText = UIText("").style({
-    color: "#94a3b8",
-    fontSize: 11,
-    width: "100%",
-    textWrap: "wrap",
+
+  // --- Top Row 2A: Campaign Bar (minimal single line + 2.5px 12-segment track) ---
+  const levelTitleText = UIText("01/12 · Первая искра").style({
+    color: C_INK,
+    fontSize: 12,
+    fontWeight: 700,
     textAlign: "center",
   })
 
-  const prevLvlBtn = UIButton(UIText("‹").style({ color: "#e2e8f0", fontSize: 18, fontWeight: 700 }))
+  const ruleTagText = UIText("Поток").style({
+    color: C_GOLD,
+    fontSize: 10,
+    fontWeight: 700,
+  })
+  const ruleTagBadge = UIRow(ruleTagText).style({
+    paddingVertical: 2,
+    paddingHorizontal: 6,
+    borderRadius: 6,
+    backgroundColor: C_GOLD_DIM,
+    borderWidth: 1,
+    borderColor: C_GOLD_BORDER,
+  })
+
+  const prevLvlBtn = UIButton(UIText("‹").style({ color: C_INK, fontSize: 16, fontWeight: 700 }))
     .style({
-      width: 30,
-      height: 30,
-      borderRadius: 15,
-      backgroundColor: "rgba(255,255,255,0.08)",
+      width: 26,
+      height: 26,
+      borderRadius: 8,
+      backgroundColor: C_SURFACE,
       $pressed: { opacity: 0.7 },
     })
     .named("lvl-prev")
@@ -211,12 +220,12 @@ export function attachStudioUI(
       }
     })
 
-  const nextLvlBtn = UIButton(UIText("›").style({ color: "#e2e8f0", fontSize: 18, fontWeight: 700 }))
+  const nextLvlBtn = UIButton(UIText("›").style({ color: C_INK, fontSize: 16, fontWeight: 700 }))
     .style({
-      width: 30,
-      height: 30,
-      borderRadius: 15,
-      backgroundColor: "rgba(255,255,255,0.08)",
+      width: 26,
+      height: 26,
+      borderRadius: 8,
+      backgroundColor: C_SURFACE,
       $pressed: { opacity: 0.7 },
     })
     .named("lvl-next")
@@ -226,57 +235,185 @@ export function attachStudioUI(
       if (engine.levelIndex < HARMONY_LEVELS.length - 1) {
         engine.loadHarmonyLevel(engine.levelIndex + 1)
       } else {
-        engine.loadPreset(0)
+        engine.loadGeneratedPuzzle("oneshot", 2, true)
       }
     })
 
-  const resetBtn = UIButton(UIText("Сброс").style({ color: "#cbd5e1", fontSize: 11, fontWeight: 600 }))
+  const hintBtnLabel = UIText("?").style({ color: C_MUTED, fontSize: 11.5, fontWeight: 800 })
+  const hintBtn = UIButton(hintBtnLabel)
     .style({
-      paddingVertical: 5,
-      paddingHorizontal: 9,
-      borderRadius: 99,
-      backgroundColor: "rgba(255,255,255,0.08)",
+      width: 24,
+      height: 24,
+      borderRadius: 7,
+      backgroundColor: C_SURFACE,
+      borderWidth: 1,
+      borderColor: C_BORDER,
       $pressed: { opacity: 0.7 },
     })
-    .named("btn-reset")
+    .named("btn-hint")
     .onClick(() => {
       soundEngine.playUiTick()
-      engine.resetCurrent()
+      engine.toggleHint()
     })
+
+  const progressBars = HARMONY_LEVELS.map((_, i) =>
+    UIRow().style({
+      flex: 1,
+      height: 2.5,
+      borderRadius: 2,
+      backgroundColor: i === 0 ? C_INK : "rgba(255, 255, 255, 0.12)",
+    }),
+  )
+  const progressTrack = UIRow(...progressBars).style({
+    width: "100%",
+    gap: 3,
+    paddingHorizontal: 2,
+  })
 
   const harmonyBar = UIColumn(
     UIRow(
       prevLvlBtn,
-      UIColumn(levelTitleText, ringBadgeText, progressDotsRow).style({
+      UIRow(levelTitleText, ruleTagBadge).style({
         flex: 1,
+        justifyContent: "center",
         alignItems: "center",
-        gap: 2,
+        gap: 6,
       }),
-      UIRow(resetBtn, nextLvlBtn).style({ gap: 6, alignItems: "center" }),
-    ).style({ justifyContent: "space-between", alignItems: "center", width: "100%" }),
-    subtitleText,
+      UIRow(hintBtn, nextLvlBtn).style({ gap: 4, alignItems: "center" }),
+    ).style({ justifyContent: "space-between", alignItems: "center", width: "100%", gap: 4 }),
+    progressTrack,
   ).style({
     gap: 5,
-    alignItems: "stretch",
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 16,
-    backgroundColor: IS_OPAQUE_HUD ? "rgba(11, 14, 22, 0.88)" : "rgba(11, 14, 22, 0.72)",
+    paddingVertical: 5,
+    paddingHorizontal: 7,
+    borderRadius: 11,
+    backgroundColor: C_BG,
     backdropBlur: HUD_BLUR,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.07)",
+    borderColor: C_BORDER,
   })
 
-  // --- Sandbox Presets Sub-bar (clean monochrome pills, active preset highlights subtly) ---
-  const presetBtnEntries: Array<{ btn: ReturnType<typeof UIButton>; txt: ReturnType<typeof UIText>; title: string }> = []
-  const makePresetBtn = (idx: number, label: string) => {
-    const txt = UIText(label).style({ color: "#cbd5e1", fontSize: 10, fontWeight: 600 })
-    const btn = UIButton(txt)
+  // --- Top Row 2B: Procedural Generator Bar ---
+  const genRuleButtons: Array<{ rule: PuzzleRule; btn: ReturnType<typeof UIButton>; lbl: ReturnType<typeof UIText> }> = []
+  for (const item of RULE_TABS) {
+    const lbl = UIText(item.label).style({ color: C_MUTED, fontSize: 10, fontWeight: 700 })
+    const btn = UIButton(lbl)
       .style({
         paddingVertical: 4,
         paddingHorizontal: 7,
-        borderRadius: 99,
-        backgroundColor: "rgba(255, 255, 255, 0.06)",
+        borderRadius: 7,
+        backgroundColor: "transparent",
+        $pressed: { opacity: 0.75 },
+      })
+      .named(`gen-rule-${item.rule}`)
+      .onClick(() => {
+        soundEngine.playUiTick()
+        victoryModal.hide()
+        engine.loadGeneratedPuzzle(item.rule, engine.genDifficulty, true)
+      })
+    genRuleButtons.push({ rule: item.rule, btn, lbl })
+  }
+
+  const diffLabels: Array<{ diff: GeneratorDifficulty; text: string }> = [
+    { diff: 1, text: "I" },
+    { diff: 2, text: "II" },
+    { diff: 3, text: "III" },
+  ]
+  const genDiffButtons: Array<{ diff: GeneratorDifficulty; btn: ReturnType<typeof UIButton>; lbl: ReturnType<typeof UIText> }> = []
+  for (const d of diffLabels) {
+    const lbl = UIText(d.text).style({ color: C_MUTED, fontSize: 10, fontWeight: 800 })
+    const btn = UIButton(lbl)
+      .style({
+        paddingVertical: 3,
+        paddingHorizontal: 7,
+        borderRadius: 6,
+        backgroundColor: C_SURFACE,
+        $pressed: { opacity: 0.75 },
+      })
+      .named(`gen-diff-${d.diff}`)
+      .onClick(() => {
+        soundEngine.playUiTick()
+        victoryModal.hide()
+        engine.loadGeneratedPuzzle(engine.genRule, d.diff, true)
+      })
+    genDiffButtons.push({ diff: d.diff, btn, lbl })
+  }
+
+  const genTitleText = UIText("Генератор").style({
+    color: C_MUTED,
+    fontSize: 10.5,
+    fontWeight: 600,
+    flex: 1,
+  })
+
+  const genHintBtnLabel = UIText("?").style({ color: C_MUTED, fontSize: 10.5, fontWeight: 800 })
+  const genHintBtn = UIButton(genHintBtnLabel)
+    .style({
+      width: 24,
+      height: 22,
+      borderRadius: 6,
+      backgroundColor: C_SURFACE,
+      borderWidth: 1,
+      borderColor: C_BORDER,
+      $pressed: { opacity: 0.75 },
+    })
+    .named("btn-gen-hint")
+    .onClick(() => {
+      soundEngine.playUiTick()
+      engine.toggleHint()
+    })
+
+  const genNewBtn = UIButton(UIText("Новый").style({ color: C_GOLD, fontSize: 10.5, fontWeight: 800 }))
+    .style({
+      paddingVertical: 4,
+      paddingHorizontal: 9,
+      borderRadius: 7,
+      backgroundColor: C_GOLD_DIM,
+      borderWidth: 1,
+      borderColor: C_GOLD_BORDER,
+      $pressed: { opacity: 0.75 },
+    })
+    .named("btn-gen-new")
+    .onClick(() => {
+      soundEngine.playUiTick()
+      victoryModal.hide()
+      engine.loadGeneratedPuzzle(engine.genRule, engine.genDifficulty, true)
+    })
+
+  const generatorBar = UIColumn(
+    UIRow(...genRuleButtons.map((r) => r.btn)).style({
+      gap: 3,
+      justifyContent: "space-between",
+      width: "100%",
+    }),
+    UIRow(
+      UIRow(...genDiffButtons.map((d) => d.btn)).style({ gap: 3, alignItems: "center" }),
+      genTitleText,
+      genHintBtn,
+      genNewBtn,
+    ).style({ gap: 6, alignItems: "center", width: "100%" }),
+  ).style({
+    display: "none",
+    gap: 5,
+    paddingVertical: 5,
+    paddingHorizontal: 7,
+    borderRadius: 11,
+    backgroundColor: C_BG,
+    backdropBlur: HUD_BLUR,
+    borderWidth: 1,
+    borderColor: C_BORDER,
+  })
+
+  // --- Top Row 2C: Sandbox Preset Strip (strictly monochrome, 1 crisp line) ---
+  const makePresetBtn = (idx: number, label: string) =>
+    UIButton(UIText(label).style({ color: C_INK, fontSize: 10, fontWeight: 600 }))
+      .style({
+        paddingVertical: 4,
+        paddingHorizontal: 7,
+        borderRadius: 7,
+        backgroundColor: C_SURFACE,
+        borderWidth: 1,
+        borderColor: C_BORDER,
         $pressed: { opacity: 0.75 },
       })
       .named(`preset-${idx}`)
@@ -284,16 +421,15 @@ export function attachStudioUI(
         soundEngine.playUiTick()
         engine.loadPreset(idx)
       })
-    presetBtnEntries.push({ btn, txt, title: SANDBOX_PRESETS[idx]?.title ?? label })
-    return btn
-  }
 
-  const clearBtn = UIButton(UIText("Сброс").style({ color: "#94a3b8", fontSize: 10, fontWeight: 600 }))
+  const clearBtn = UIButton(UIText("Чисто").style({ color: C_MUTED, fontSize: 10, fontWeight: 600 }))
     .style({
       paddingVertical: 4,
       paddingHorizontal: 7,
-      borderRadius: 99,
-      backgroundColor: "rgba(255, 255, 255, 0.04)",
+      borderRadius: 7,
+      backgroundColor: "transparent",
+      borderWidth: 1,
+      borderColor: C_BORDER,
       $pressed: { opacity: 0.75 },
     })
     .named("btn-clear")
@@ -302,167 +438,184 @@ export function attachStudioUI(
       engine.clearSandbox()
     })
 
-  const sandboxHintText = UIText(
-    "Тап — сфера · Свайп — арпеджио · Тяни золотой маркер для поворота",
-  ).style({
-    color: "#94a3b8",
-    fontSize: 10.5,
-    textAlign: "center",
-  })
-
-  const sandboxBar = UIColumn(
-    UIRow(
-      makePresetBtn(0, "Орион"),
-      makePresetBtn(1, "Кибер"),
-      makePresetBtn(2, "Киото"),
-      makePresetBtn(3, "Солярис"),
-      makePresetBtn(4, "Вечный"),
-      clearBtn,
-    ).style({ gap: 4, justifyContent: "center", flexWrap: "wrap" }),
-    sandboxHintText,
+  const sandboxBar = UIRow(
+    makePresetBtn(0, "Орион"),
+    makePresetBtn(1, "Кибер"),
+    makePresetBtn(2, "Киото"),
+    makePresetBtn(3, "Солярис"),
+    makePresetBtn(4, "Петля"),
+    clearBtn,
   ).style({
     display: "none",
-    gap: 5,
-    paddingVertical: 7,
-    paddingHorizontal: 10,
-    borderRadius: 16,
-    backgroundColor: IS_OPAQUE_HUD ? "rgba(11, 14, 22, 0.88)" : "rgba(11, 14, 22, 0.72)",
+    gap: 4,
+    justifyContent: "center",
+    alignItems: "center",
+    flexWrap: "wrap",
+    paddingVertical: 5,
+    paddingHorizontal: 6,
+    borderRadius: 11,
+    backgroundColor: C_BG,
     backdropBlur: HUD_BLUR,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.07)",
+    borderColor: C_BORDER,
   })
 
-  const topHud = UIWidget(
-    UIRow(
-      UIRow(
-        UIText("AETHER").style({
-          color: "#f8fafc",
-          fontSize: 11,
-          fontWeight: 800,
-          letterSpacing: 1.0,
-          marginRight: 2,
-        }),
-        UIRow(modeHarmonyBtn, modeSandboxBtn).style({
-          backgroundColor: "rgba(255, 255, 255, 0.06)",
-          borderRadius: 99,
-          padding: 2,
-        }),
-      ).style({ alignItems: "center", gap: 4 }),
-      UIRow(aiBtn, arBtn, galleryBtn).style({ alignItems: "center", gap: 4 }),
-    ).style({
-      justifyContent: "space-between",
-      alignItems: "center",
-      paddingVertical: 5,
-      paddingHorizontal: 8,
-      borderRadius: 99,
-      backgroundColor: IS_OPAQUE_HUD ? "rgba(11, 14, 22, 0.94)" : "rgba(11, 14, 22, 0.84)",
-      backdropBlur: HUD_BAR_BLUR,
-      borderWidth: 1,
-      borderColor: "rgba(255, 255, 255, 0.08)",
-    }),
-    harmonyBar,
-    sandboxBar,
-  )
+  const topHud = UIWidget(topRowMain, harmonyBar, generatorBar, sandboxBar)
     .style({
       top: "safe-top",
       left: 8,
       right: 8,
-      paddingTop: 6,
-      gap: 6,
+      paddingTop: 5,
+      gap: 5,
       colorScheme: "dark",
     })
     .named("hud-top")
 
-  // --- Embedded Selected Contraption Inspector Row (ZERO overlap!) ---
+  // --- Bottom Inspector Row (precision +-5 deg + +-15 deg rotation!) ---
   const selTitleText = UIText("Призма · -20°").style({
-    color: "#38bdf8",
-    fontSize: 12,
+    color: C_GOLD,
+    fontSize: 11,
     fontWeight: 700,
   })
 
-  const rotLeftBtn = UIButton(UIText("−15°").style({ color: "#f8fafc", fontSize: 12, fontWeight: 700 }))
-    .style({
-      paddingVertical: 5,
-      paddingHorizontal: 10,
-      borderRadius: 99,
-      backgroundColor: "rgba(255,255,255,0.12)",
-      $pressed: { opacity: 0.75 },
-    })
-    .named("rot-left")
-    .onClick(() => engine.rotateSelected(-15))
+  const makeRotBtn = (label: string, delta: number, name: string) =>
+    UIButton(UIText(label).style({ color: C_INK, fontSize: 11, fontWeight: 700 }))
+      .style({
+        paddingVertical: 4,
+        paddingHorizontal: 7,
+        borderRadius: 7,
+        backgroundColor: C_SURFACE_HI,
+        $pressed: { opacity: 0.7 },
+      })
+      .named(name)
+      .onClick(() => engine.rotateSelected(delta))
 
-  const rotRightBtn = UIButton(UIText("+15°").style({ color: "#f8fafc", fontSize: 12, fontWeight: 700 }))
-    .style({
-      paddingVertical: 5,
-      paddingHorizontal: 10,
-      borderRadius: 99,
-      backgroundColor: "rgba(255,255,255,0.12)",
-      $pressed: { opacity: 0.75 },
-    })
-    .named("rot-right")
-    .onClick(() => engine.rotateSelected(15))
+  const rotLeftBigBtn = makeRotBtn("−15°", -15, "rot-left")
+  const rotLeftFineBtn = makeRotBtn("−5°", -5, "rot-left-fine")
+  const rotRightFineBtn = makeRotBtn("+5°", 5, "rot-right-fine")
+  const rotRightBigBtn = makeRotBtn("+15°", 15, "rot-right")
 
-  const tuneBtn = UIButton(UIText("Тон +").style({ color: "#fde047", fontSize: 12, fontWeight: 700 }))
+  const tuneBtn = UIButton(UIText("Тон").style({ color: C_MUTED, fontSize: 10.5, fontWeight: 700 }))
     .style({
-      paddingVertical: 5,
-      paddingHorizontal: 10,
-      borderRadius: 99,
-      backgroundColor: "rgba(250, 204, 21, 0.16)",
-      $pressed: { opacity: 0.75 },
+      paddingVertical: 4,
+      paddingHorizontal: 7,
+      borderRadius: 7,
+      backgroundColor: C_SURFACE,
+      $pressed: { opacity: 0.7 },
     })
     .named("btn-tune")
     .onClick(() => engine.tuneSelectedNote())
 
-  const deletePieceBtn = UIButton(UIText("×").style({ color: "#fca5a5", fontSize: 15, fontWeight: 800 }))
+  const deletePieceBtn = UIButton(UIText("×").style({ color: C_MUTED, fontSize: 14, fontWeight: 800 }))
     .style({
-      paddingVertical: 3,
-      paddingHorizontal: 10,
-      borderRadius: 99,
-      backgroundColor: "rgba(244, 63, 94, 0.22)",
-      $pressed: { opacity: 0.75 },
+      paddingVertical: 2,
+      paddingHorizontal: 8,
+      borderRadius: 7,
+      backgroundColor: C_SURFACE,
+      $pressed: { opacity: 0.7 },
     })
     .named("btn-delete")
     .onClick(() => engine.deleteSelected())
 
-  const inspectorRow = UIRow(selTitleText, rotLeftBtn, rotRightBtn, tuneBtn, deletePieceBtn)
+  const inspectorRow = UIRow(
+    selTitleText,
+    rotLeftBigBtn,
+    rotLeftFineBtn,
+    rotRightFineBtn,
+    rotRightBigBtn,
+    tuneBtn,
+    deletePieceBtn,
+  )
     .style({
       display: "none",
-      gap: 6,
+      gap: 4,
       justifyContent: "center",
       alignItems: "center",
-      paddingVertical: 6,
-      paddingHorizontal: 10,
-      borderRadius: 12,
-      backgroundColor: "rgba(255, 255, 255, 0.06)",
+      flexWrap: "wrap",
+      paddingVertical: 5,
+      paddingHorizontal: 8,
+      borderRadius: 10,
+      backgroundColor: "rgba(255, 255, 255, 0.05)",
       borderWidth: 1,
-      borderColor: "rgba(255, 255, 255, 0.1)",
+      borderColor: C_GOLD_BORDER,
     })
     .named("hud-inspector")
 
-  // --- Bottom Dock (Sleek Monochrome Studio Console — zero rainbow borders!) ---
+  // --- Bottom Puzzle Action Row (status telemetry + Reset + Hero Gold ПУСК / СТОП CTA) ---
+  const statusTelemetryText = UIText("Поток 0/3").style({
+    color: C_INK,
+    fontSize: 11.5,
+    fontWeight: 700,
+    flex: 1,
+  })
+
+  const resetPuzzleBtn = UIButton(UIText("Сброс").style({ color: C_MUTED, fontSize: 10.5, fontWeight: 700 }))
+    .style({
+      paddingVertical: 6,
+      paddingHorizontal: 10,
+      borderRadius: 8,
+      backgroundColor: C_SURFACE,
+      borderWidth: 1,
+      borderColor: C_BORDER,
+      $pressed: { opacity: 0.75 },
+    })
+    .named("btn-reset")
+    .onClick(() => {
+      soundEngine.playUiTick()
+      engine.resetCurrent()
+    })
+
+  const launchBtnLabel = UIText("ПУСК").style({
+    color: C_DARK,
+    fontSize: 11.5,
+    fontWeight: 800,
+    letterSpacing: 0.6,
+  })
+  const launchBtn = UIButton(launchBtnLabel)
+    .style({
+      paddingVertical: 6,
+      paddingHorizontal: 18,
+      borderRadius: 8,
+      backgroundColor: C_GOLD,
+      $pressed: { opacity: 0.82 },
+    })
+    .named("btn-launch")
+    .onClick(() => {
+      engine.launchAttempt()
+    })
+
+  const puzzleActionRow = UIRow(statusTelemetryText, resetPuzzleBtn, launchBtn).style({
+    width: "100%",
+    gap: 6,
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 4,
+  })
+
+  // --- Bottom Sandbox Palette Row (strictly monochrome obsidian — zero rainbow!) ---
   const makeAddBtn = (kind: PieceKind, label: string) =>
-    UIButton(UIText(`+${label}`).style({ color: "#e2e8f0", fontSize: 9.2, fontWeight: 600 }))
+    UIButton(UIText(`+${label}`).style({ color: C_INK, fontSize: 9, fontWeight: 700 }))
       .style({
         paddingVertical: 5,
-        paddingHorizontal: 4.5,
-        borderRadius: 8,
-        backgroundColor: "rgba(255, 255, 255, 0.065)",
+        paddingHorizontal: 3.5,
+        borderRadius: 7,
+        backgroundColor: C_SURFACE,
         borderWidth: 1,
-        borderColor: "rgba(255, 255, 255, 0.08)",
+        borderColor: C_BORDER,
         $pressed: { opacity: 0.75 },
       })
       .named(`add-${kind}`)
       .onClick(() => engine.addPiece(kind))
 
-  const conductorBtnText = UIText("Кисть").style({ color: "#f8fafc", fontSize: 9.2, fontWeight: 700 })
+  const conductorBtnText = UIText("Кисть").style({ color: C_INK, fontSize: 9, fontWeight: 700 })
   const conductorBtn = UIButton(conductorBtnText)
     .style({
       paddingVertical: 5,
-      paddingHorizontal: 6,
-      borderRadius: 8,
-      backgroundColor: "rgba(255, 255, 255, 0.13)",
+      paddingHorizontal: 4.5,
+      borderRadius: 7,
+      backgroundColor: C_SURFACE,
       borderWidth: 1,
-      borderColor: "rgba(255, 255, 255, 0.16)",
+      borderColor: C_BORDER,
       $pressed: { opacity: 0.75 },
     })
     .named("btn-conductor")
@@ -481,21 +634,26 @@ export function attachStudioUI(
     conductorBtn,
   ).style({
     display: "none",
-    gap: 3,
+    gap: 2.5,
     justifyContent: "center",
     alignItems: "center",
     flexWrap: "wrap",
   })
 
-  const moodBtnText = UIText("• Эфир").style({ color: "#f8fafc", fontSize: 10.5, fontWeight: 700 })
+  // --- Bottom Utility Row (slim monochrome chips) ---
+  const makeUtilStyle = () => ({
+    paddingVertical: 4,
+    paddingHorizontal: 7,
+    borderRadius: 7,
+    backgroundColor: C_SURFACE,
+    borderWidth: 1,
+    borderColor: C_BORDER,
+    $pressed: { opacity: 0.75 },
+  })
+
+  const moodBtnText = UIText("• Эфир").style({ color: C_INK, fontSize: 10, fontWeight: 700 })
   const moodBtn = UIButton(moodBtnText)
-    .style({
-      paddingVertical: 5,
-      paddingHorizontal: 8,
-      borderRadius: 99,
-      backgroundColor: "rgba(255, 255, 255, 0.09)",
-      $pressed: { opacity: 0.75 },
-    })
+    .style(makeUtilStyle())
     .named("btn-mood")
     .onClick(() => {
       soundEngine.playUiTick()
@@ -503,72 +661,82 @@ export function attachStudioUI(
       engine.setMood(MOOD_ORDER[nextIdx], true)
     })
 
-  const bpmText = UIText("88 BPM").style({ color: "#cbd5e1", fontSize: 10.5, fontWeight: 600 })
-  const bpmBtn = UIButton(bpmText)
+  const zoomBtnText = UIText("Зум").style({ color: C_MUTED, fontSize: 10, fontWeight: 700 })
+  const zoomBtn = UIButton(zoomBtnText)
     .style({
-      paddingVertical: 5,
-      paddingHorizontal: 7,
-      borderRadius: 99,
-      backgroundColor: "rgba(255, 255, 255, 0.055)",
-      $pressed: { opacity: 0.75 },
+      ...makeUtilStyle(),
+      display: "none",
     })
+    .named("btn-zoom")
+    .onClick(() => {
+      soundEngine.playUiTick()
+      engine.toggleCameraZoom()
+    })
+
+  const bpmText = UIText("88 BPM").style({ color: C_MUTED, fontSize: 10, fontWeight: 700 })
+  const bpmBtn = UIButton(bpmText)
+    .style(makeUtilStyle())
     .named("btn-bpm")
     .onClick(() => {
       soundEngine.playUiTick()
       engine.cycleBpm()
     })
 
-  const gyroText = UIText("Гиро").style({ color: "#cbd5e1", fontSize: 10.5, fontWeight: 600 })
+  const gyroText = UIText("Гиро").style({ color: C_MUTED, fontSize: 10, fontWeight: 600 })
   const gyroBtn = UIButton(gyroText)
-    .style({
-      paddingVertical: 5,
-      paddingHorizontal: 7,
-      borderRadius: 99,
-      backgroundColor: "rgba(255, 255, 255, 0.055)",
-      $pressed: { opacity: 0.75 },
-    })
+    .style(makeUtilStyle())
     .named("btn-gyro")
     .onClick(() => {
       soundEngine.playUiTick()
       void engine.toggleGyro()
     })
 
-  const concertBtn = UIButton(
-    UIText("Концерт").style({ color: "#cbd5e1", fontSize: 10.5, fontWeight: 600 }),
-  )
-    .style({
-      paddingVertical: 5,
-      paddingHorizontal: 7,
-      borderRadius: 99,
-      backgroundColor: "rgba(255, 255, 255, 0.055)",
-      $pressed: { opacity: 0.75 },
-    })
+  const concertBtn = UIButton(UIText("Концерт").style({ color: C_MUTED, fontSize: 10, fontWeight: 600 }))
+    .style(makeUtilStyle())
     .named("btn-concert")
     .onClick(() => {
       soundEngine.playUiTick()
       engine.setConcertMode(true)
     })
 
-  // Ultra-sleek 2.5px Supernova Resonance hairline track (clean ice-white -> warm gold in Overdrive)
+  const captureBtn = UIButton(UIText("Фото").style({ color: C_MUTED, fontSize: 10, fontWeight: 600 }))
+    .style(makeUtilStyle())
+    .named("btn-capture")
+    .onClick(() => {
+      void engine.captureAndShare()
+    })
+
+  const muteLabel = UIText("Звук").style({ color: C_MUTED, fontSize: 10, fontWeight: 600 })
+  const muteBtn = UIButton(muteLabel)
+    .style(makeUtilStyle())
+    .named("btn-mute")
+    .onClick(() => {
+      const muted = soundEngine.toggleMute()
+      muteLabel.text = muted ? "Тихо" : "Звук"
+      muteLabel.style({ color: muted ? C_GOLD : C_MUTED })
+    })
+
+  // Ultra-slim 2px resonance hairline (shown in Flow & Sandbox only)
   const resonanceFill = UIRow().style({
     width: "0%",
-    height: 2.5,
-    borderRadius: 99,
-    backgroundColor: "#e2e8f0",
+    height: 2,
+    borderRadius: 2,
+    backgroundColor: C_INK,
   })
   const resonanceTrack = UIRow(resonanceFill).style({
     width: "100%",
-    height: 2.5,
-    borderRadius: 99,
-    backgroundColor: "rgba(255, 255, 255, 0.07)",
+    height: 2,
+    borderRadius: 2,
+    backgroundColor: "rgba(255, 255, 255, 0.08)",
     overflow: "hidden",
   })
 
   const bottomHud = UIWidget(
     resonanceTrack,
     inspectorRow,
+    puzzleActionRow,
     paletteRow,
-    UIRow(moodBtn, bpmBtn, gyroBtn, concertBtn, captureBtn, muteBtn).style({
+    UIRow(moodBtn, zoomBtn, bpmBtn, gyroBtn, concertBtn, captureBtn, muteBtn).style({
       gap: 4,
       justifyContent: "center",
       alignItems: "center",
@@ -579,22 +747,22 @@ export function attachStudioUI(
       bottom: "safe-bottom",
       left: 8,
       right: 8,
-      paddingTop: 7,
-      paddingBottom: 9,
-      paddingHorizontal: 8,
-      gap: 7,
-      borderRadius: 18,
-      backgroundColor: IS_OPAQUE_HUD ? "rgba(11, 14, 22, 0.94)" : "rgba(11, 14, 22, 0.84)",
+      paddingTop: 6,
+      paddingBottom: 8,
+      paddingHorizontal: 7,
+      gap: 6,
+      borderRadius: 14,
+      backgroundColor: C_BG,
       backdropBlur: HUD_BAR_BLUR,
       borderWidth: 1,
-      borderColor: "rgba(255, 255, 255, 0.08)",
+      borderColor: C_BORDER,
       colorScheme: "dark",
     })
     .named("hud-bottom")
 
-  // --- Concert Mode Floating Controls (calm minimalist hardware pills) ---
-  const concertChordText = UIText("Живой Концерт · Эфир · 88 BPM").style({
-    color: "#cbd5e1",
+  // --- Concert Mode Floating Controls ---
+  const concertChordText = UIText("Концерт · Эфир · 88 BPM").style({
+    color: C_MUTED,
     fontSize: 11,
     fontWeight: 600,
     textAlign: "center",
@@ -604,49 +772,43 @@ export function attachStudioUI(
     UIColumn(
       concertChordText,
       UIRow(
-        UIButton(UIText("Волна").style({ color: "#0b0e16", fontSize: 11.5, fontWeight: 700 }))
+        UIButton(UIText("Волна").style({ color: C_DARK, fontSize: 11.5, fontWeight: 800 }))
           .style({
             paddingVertical: 7,
             paddingHorizontal: 14,
-            borderRadius: 99,
-            backgroundColor: "#f1f5f9",
+            borderRadius: 9,
+            backgroundColor: C_GOLD,
           })
           .onClick(() => engine.triggerArpeggioBurst()),
-        UIButton(UIText("Фото").style({ color: "#e2e8f0", fontSize: 11.5, fontWeight: 600 }))
+        UIButton(UIText("Фото").style({ color: C_INK, fontSize: 11.5, fontWeight: 700 }))
           .style({
             paddingVertical: 7,
             paddingHorizontal: 13,
-            borderRadius: 99,
-            backgroundColor: IS_OPAQUE_HUD ? "rgba(16, 20, 32, 0.94)" : "rgba(16, 20, 32, 0.82)",
+            borderRadius: 9,
+            backgroundColor: C_BG,
             backdropBlur: HUD_BLUR,
             borderWidth: 1,
-            borderColor: "rgba(255, 255, 255, 0.1)",
+            borderColor: C_BORDER_HI,
           })
           .onClick(() => {
             void engine.captureAndShare()
           }),
-        UIButton(
-          UIText("Вернуть панель").style({
-            color: "#e2e8f0",
-            fontSize: 11.5,
-            fontWeight: 600,
-          }),
-        )
+        UIButton(UIText("Назад").style({ color: C_INK, fontSize: 11.5, fontWeight: 700 }))
           .style({
             paddingVertical: 7,
             paddingHorizontal: 14,
-            borderRadius: 99,
-            backgroundColor: IS_OPAQUE_HUD ? "rgba(16, 20, 32, 0.94)" : "rgba(16, 20, 32, 0.82)",
+            borderRadius: 9,
+            backgroundColor: C_BG,
             backdropBlur: HUD_BLUR,
             borderWidth: 1,
-            borderColor: "rgba(255, 255, 255, 0.1)",
+            borderColor: C_BORDER_HI,
           })
           .named("btn-exit-concert")
           .onClick(() => {
             soundEngine.playUiTick()
             engine.setConcertMode(false)
           }),
-      ).style({ gap: 7, justifyContent: "center", alignItems: "center" }),
+      ).style({ gap: 6, justifyContent: "center", alignItems: "center" }),
     ).style({ gap: 6, alignItems: "center" }),
   ).style({
     display: "none",
@@ -655,109 +817,114 @@ export function attachStudioUI(
     colorScheme: "dark",
   })
 
-  // --- Level Victory Modal ---
-  const victoryHeadline = UIText("СОЗВЕЗДИЕ ПРОБУЖДЕНО").style({
-    color: "#fde047",
-    fontSize: 16,
+  // --- Minimal Victory Modal ---
+  const victoryHeadline = UIText("ПРОЙДЕНО").style({
+    color: C_GOLD,
+    fontSize: 15,
     fontWeight: 800,
-    letterSpacing: 0.8,
+    letterSpacing: 1.4,
     textAlign: "center",
   })
   const victoryBody = UIText("").style({
-    color: "#cbd5e1",
-    fontSize: 13,
+    color: C_MUTED,
+    fontSize: 12.5,
+    fontWeight: 600,
     textAlign: "center",
   })
-  const victoryNextLabel = UIText("Следующий этап →").style({
-    color: "#090e1f",
-    fontSize: 12.5,
+  const victoryNextLabel = UIText("Дальше →").style({
+    color: C_DARK,
+    fontSize: 12,
     fontWeight: 800,
   })
   const victoryNextBtn = UIButton(victoryNextLabel)
     .style({
-      paddingVertical: 10,
-      paddingHorizontal: 14,
-      borderRadius: 99,
-      backgroundColor: "#fde047",
+      paddingVertical: 9,
+      paddingHorizontal: 16,
+      borderRadius: 9,
+      backgroundColor: C_GOLD,
       $pressed: { opacity: 0.85 },
     })
     .named("btn-next-level")
     .onClick(() => {
       soundEngine.playUiTick()
       victoryModal.hide()
-      if (engine.levelIndex < HARMONY_LEVELS.length - 1) {
+      if (engine.mode === "generator") {
+        engine.loadGeneratedPuzzle(engine.genRule, engine.genDifficulty, true)
+      } else if (engine.levelIndex < HARMONY_LEVELS.length - 1) {
         engine.loadHarmonyLevel(engine.levelIndex + 1)
       } else {
-        engine.loadPreset(0)
+        engine.loadGeneratedPuzzle("oneshot", 3, true)
       }
     })
 
   const victoryStayBtn = UIButton(
-    UIText("Слушать").style({ color: "#cbd5e1", fontSize: 12, fontWeight: 600 }),
+    UIText("Ещё раз").style({ color: C_INK, fontSize: 12, fontWeight: 600 }),
   )
     .style({
-      paddingVertical: 10,
+      paddingVertical: 9,
       paddingHorizontal: 14,
-      borderRadius: 99,
-      backgroundColor: "rgba(255,255,255,0.08)",
+      borderRadius: 9,
+      backgroundColor: C_SURFACE,
+      borderWidth: 1,
+      borderColor: C_BORDER,
     })
     .named("btn-stay")
     .onClick(() => {
+      soundEngine.playUiTick()
       victoryModal.hide()
+      engine.resetCurrent()
     })
 
   const victoryModal = UIWidget(
     UIColumn(
       victoryHeadline,
       victoryBody,
-      UIRow(victoryStayBtn, victoryNextBtn).style({ gap: 8, marginTop: 8, justifyContent: "center" }),
+      UIRow(victoryStayBtn, victoryNextBtn).style({ gap: 8, marginTop: 6, justifyContent: "center" }),
     ).style({
-      width: 326,
+      width: 300,
       padding: 18,
-      gap: 10,
+      gap: 8,
       alignItems: "center",
-      borderRadius: 24,
-      backgroundColor: IS_OPAQUE_HUD ? "rgba(10, 16, 36, 0.97)" : "rgba(10, 16, 36, 0.94)",
+      borderRadius: 16,
+      backgroundColor: C_MODAL_BG,
       backdropBlur: HUD_MODAL_BLUR,
       borderWidth: 1,
-      borderColor: "rgba(253, 224, 71, 0.45)",
-      boxShadow: "0 16px 40px rgba(0,0,0,0.55)",
+      borderColor: C_GOLD_BORDER,
+      boxShadow: "0 16px 40px rgba(0,0,0,0.6)",
     }),
   )
     .style({
       display: "none",
-      overlayColor: "rgba(4, 7, 18, 0.58)",
+      overlayColor: "rgba(4, 6, 12, 0.62)",
       colorScheme: "dark",
     })
     .named("modal-victory")
     .onOverlayTap(() => victoryModal.hide())
     .onBack(() => victoryModal.hide())
 
-  // --- Multimodal LeCodes AI Composer Modal (Text + Vision Photo Synesthesia!) ---
+  // --- Multimodal LeCodes AI Composer Modal (Text + Vision Photo Synesthesia) ---
   const aiInput = UIInput({
-    placeholder: "Опиши образ: космос, дождь, закат...",
+    placeholder: "Образ: космос, дождь, закат...",
     placeholderColor: "#64748b",
     maxLength: 80,
     keyboardShrink: false,
   })
     .style({
-      width: 300,
+      width: 296,
       paddingVertical: 9,
-      paddingHorizontal: 12,
-      borderRadius: 12,
-      color: "#f8fafc",
+      paddingHorizontal: 11,
+      borderRadius: 10,
+      color: C_INK,
       fontSize: 13,
-      backgroundColor: "rgba(30, 41, 59, 0.9)",
+      backgroundColor: "rgba(255, 255, 255, 0.05)",
       borderWidth: 1,
-      borderColor: "rgba(192, 132, 252, 0.35)",
+      borderColor: C_BORDER_HI,
     })
     .named("input-ai-prompt")
 
-  const aiStatusText = UIText(
-    "LeCodes AI превратит слова или любое фото в 3D музыкальную скульптуру",
-  ).style({
-    color: "#94a3b8",
-    fontSize: 11,
+  const aiStatusText = UIText("Текст или фото → 3D-скульптура").style({
+    color: C_MUTED,
+    fontSize: 11.5,
   })
 
   let aiBusy = false
@@ -765,19 +932,18 @@ export function attachStudioUI(
     if (aiBusy) return
     const query = promptText.trim() || "Северное сияние"
     aiBusy = true
-    aiStatusText.text = `Композитор собирает «${query}»...`
+    aiStatusText.text = `Сборка «${query}»...`
     try {
       const res = await composeSculpture(query)
       aiModal.hide()
       engine.loadCustomPatch(res.mood, res.emitter, res.pieces, res.title)
-      sandboxHintText.text = `${res.title} · ${res.poeticNote}`
-      toast(`Создано: ${res.title}`)
+      toast(res.title)
       console.log(`AETHER:ai=${res.source}:${res.title}`)
     } catch {
       toast("Не удалось связаться с AI")
     } finally {
       aiBusy = false
-      aiStatusText.text = "LeCodes AI превратит слова или любое фото в 3D музыкальную скульптуру"
+      aiStatusText.text = "Текст или фото → 3D-скульптура"
     }
   }
 
@@ -787,31 +953,30 @@ export function attachStudioUI(
       const photo = await openFilePicker({ accept: "image/*" })
       if (!photo) return
       aiBusy = true
-      aiStatusText.text = "AI Vision читает цвета и свет фото..."
+      aiStatusText.text = "Анализ фото..."
       const res = await composeSculptureFromPhoto(photo, aiInput.value)
       aiModal.hide()
       engine.loadCustomPatch(res.mood, res.emitter, res.pieces, res.title)
-      sandboxHintText.text = `${res.title} · ${res.poeticNote}`
       toast(`Фото → ${res.title}`)
       console.log(`AETHER:vision=${res.source}:${res.title}`)
     } catch {
       toast("Выбор фото доступен на устройстве")
     } finally {
       aiBusy = false
-      aiStatusText.text = "LeCodes AI превратит слова или любое фото в 3D музыкальную скульптуру"
+      aiStatusText.text = "Текст или фото → 3D-скульптура"
     }
   }
 
   const aiChipsRow = UIRow(
     ...AI_QUICK_PROMPTS.map((chip, idx) =>
-      UIButton(UIText(chip).style({ color: "#e9d5ff", fontSize: 11, fontWeight: 600 }))
+      UIButton(UIText(chip).style({ color: C_INK, fontSize: 11, fontWeight: 600 }))
         .style({
           paddingVertical: 5,
-          paddingHorizontal: 10,
-          borderRadius: 99,
-          backgroundColor: "rgba(168, 85, 247, 0.16)",
+          paddingHorizontal: 9,
+          borderRadius: 8,
+          backgroundColor: C_SURFACE,
           borderWidth: 1,
-          borderColor: "rgba(192, 132, 252, 0.32)",
+          borderColor: C_BORDER,
           $pressed: { opacity: 0.75 },
         })
         .named(`ai-chip-${idx}`)
@@ -821,16 +986,16 @@ export function attachStudioUI(
           void runAiCompose(chip)
         }),
     ),
-  ).style({ gap: 6, flexWrap: "wrap", justifyContent: "center" })
+  ).style({ gap: 5, flexWrap: "wrap", justifyContent: "center" })
 
   const aiSubmitBtn = UIButton(
-    UIText("Создать по тексту →").style({ color: "#090e1f", fontSize: 12, fontWeight: 800 }),
+    UIText("Создать →").style({ color: C_DARK, fontSize: 12, fontWeight: 800 }),
   )
     .style({
-      paddingVertical: 10,
+      paddingVertical: 9,
       paddingHorizontal: 14,
-      borderRadius: 12,
-      backgroundColor: "#c084fc",
+      borderRadius: 9,
+      backgroundColor: C_GOLD,
       $pressed: { opacity: 0.85 },
     })
     .named("btn-ai-go")
@@ -840,15 +1005,15 @@ export function attachStudioUI(
     })
 
   const aiPhotoBtn = UIButton(
-    UIText("Из фото (AI Vision)").style({ color: "#fde047", fontSize: 12, fontWeight: 700 }),
+    UIText("Из фото").style({ color: C_INK, fontSize: 12, fontWeight: 700 }),
   )
     .style({
-      paddingVertical: 10,
-      paddingHorizontal: 12,
-      borderRadius: 12,
-      backgroundColor: "rgba(250, 204, 21, 0.16)",
+      paddingVertical: 9,
+      paddingHorizontal: 13,
+      borderRadius: 9,
+      backgroundColor: C_SURFACE,
       borderWidth: 1,
-      borderColor: "rgba(250, 204, 21, 0.45)",
+      borderColor: C_BORDER_HI,
       $pressed: { opacity: 0.8 },
     })
     .named("btn-ai-photo")
@@ -860,13 +1025,13 @@ export function attachStudioUI(
   const aiModal = UIWidget(
     UIColumn(
       UIRow(
-        UIText("AI Композитор Эфира").style({ color: "#f8fafc", fontSize: 16, fontWeight: 800 }),
-        UIButton(UIText("Закрыть").style({ color: "#94a3b8", fontSize: 12, fontWeight: 600 }))
+        UIText("AI Композитор").style({ color: C_INK, fontSize: 15, fontWeight: 800 }),
+        UIButton(UIText("×").style({ color: C_MUTED, fontSize: 16, fontWeight: 700 }))
           .style({
-            paddingVertical: 5,
-            paddingHorizontal: 10,
-            borderRadius: 99,
-            backgroundColor: "rgba(255,255,255,0.08)",
+            width: 28,
+            height: 28,
+            borderRadius: 8,
+            backgroundColor: C_SURFACE,
           })
           .named("btn-close-ai")
           .onClick(() => aiModal.hide()),
@@ -876,20 +1041,20 @@ export function attachStudioUI(
       aiInput,
       UIRow(aiPhotoBtn, aiSubmitBtn).style({ gap: 8, justifyContent: "space-between", alignItems: "center" }),
     ).style({
-      width: 336,
-      padding: 18,
+      width: 332,
+      padding: 16,
       gap: 10,
-      borderRadius: 24,
-      backgroundColor: IS_OPAQUE_HUD ? "rgba(12, 16, 36, 0.98)" : "rgba(12, 16, 36, 0.96)",
+      borderRadius: 16,
+      backgroundColor: C_MODAL_BG,
       backdropBlur: HUD_MODAL_BLUR,
       borderWidth: 1,
-      borderColor: "rgba(192, 132, 252, 0.4)",
-      boxShadow: "0 16px 40px rgba(0,0,0,0.6)",
+      borderColor: C_BORDER_HI,
+      boxShadow: "0 16px 40px rgba(0,0,0,0.65)",
     }),
   )
     .style({
       display: "none",
-      overlayColor: "rgba(4, 7, 18, 0.65)",
+      overlayColor: "rgba(4, 6, 12, 0.65)",
       colorScheme: "dark",
     })
     .named("modal-ai")
@@ -898,26 +1063,26 @@ export function attachStudioUI(
 
   // --- Cloud Gallery Modal ---
   const titleInput = UIInput({
-    placeholder: "Имя твоей скульптуры...",
+    placeholder: "Название скульптуры...",
     placeholderColor: "#64748b",
     maxLength: 36,
     keyboardShrink: false,
   })
     .style({
-      width: 192,
+      width: 196,
       paddingVertical: 8,
-      paddingHorizontal: 12,
-      borderRadius: 12,
-      color: "#f8fafc",
-      fontSize: 13,
-      backgroundColor: "rgba(30, 41, 59, 0.9)",
+      paddingHorizontal: 11,
+      borderRadius: 9,
+      color: C_INK,
+      fontSize: 12.5,
+      backgroundColor: "rgba(255, 255, 255, 0.05)",
       borderWidth: 1,
-      borderColor: "rgba(148, 163, 184, 0.25)",
+      borderColor: C_BORDER_HI,
     })
     .named("input-title")
 
-  const galleryStatusText = UIText("Скульптуры игроков в облаке LeCodes").style({
-    color: "#94a3b8",
+  const galleryStatusText = UIText("Облако LeCodes").style({
+    color: C_MUTED,
     fontSize: 11,
   })
 
@@ -937,27 +1102,27 @@ export function attachStudioUI(
     }))
 
   const loadGalleryList = async () => {
-    galleryStatusText.text = "Синхронизация с облаком LeCodes..."
+    galleryStatusText.text = "Загрузка..."
     try {
       const rows = await listCreations()
       const list = rows.length > 0 ? rows : fallbackGalleryRows()
       galleryItemsSignal.value = list.slice(0, 12)
-      galleryStatusText.text = `В облачной галерее: ${list.length}`
+      galleryStatusText.text = `Сохранено: ${list.length}`
     } catch {
       const local = fallbackGalleryRows()
       galleryItemsSignal.value = local
-      galleryStatusText.text = "Локальная коллекция созвездий"
+      galleryStatusText.text = "Локальная коллекция"
     }
   }
 
   const publishBtn = UIButton(
-    UIText("Опубликовать").style({ color: "#090e1f", fontSize: 12, fontWeight: 800 }),
+    UIText("Сохранить").style({ color: C_DARK, fontSize: 11.5, fontWeight: 800 }),
   )
     .style({
-      paddingVertical: 9,
-      paddingHorizontal: 13,
-      borderRadius: 12,
-      backgroundColor: "#38bdf8",
+      paddingVertical: 8,
+      paddingHorizontal: 12,
+      borderRadius: 9,
+      backgroundColor: C_GOLD,
       $pressed: { opacity: 0.85 },
     })
     .named("btn-publish")
@@ -975,10 +1140,10 @@ export function attachStudioUI(
           piecesJson: JSON.stringify(engine.pieces),
         })
         titleInput.value = ""
-        toast("Опубликовано в Галерею!")
+        toast("Опубликовано")
         await loadGalleryList()
       } catch {
-        toast("Сохранено в текущей сессии")
+        toast("Сохранено локально")
       }
     })
 
@@ -988,19 +1153,19 @@ export function attachStudioUI(
       const moodInfo = MOOD_THEMES[moodKey]
       return UIRow(
         UIColumn(
-          UIText(item.title).style({ color: "#f8fafc", fontSize: 13, fontWeight: 700 }),
+          UIText(item.title).style({ color: C_INK, fontSize: 12.5, fontWeight: 700 }),
           UIText(`${item.author} · ${moodInfo.label} · ${item.bpm} BPM`).style({
-            color: "#94a3b8",
-            fontSize: 11,
+            color: C_MUTED,
+            fontSize: 10.5,
           }),
         ).style({ gap: 2 }),
         UIRow(
-          UIButton(UIText(`+ ${item.likes}`).style({ color: "#f472b6", fontSize: 11, fontWeight: 700 }))
+          UIButton(UIText(`+ ${item.likes}`).style({ color: C_MUTED, fontSize: 10.5, fontWeight: 700 }))
             .style({
               paddingVertical: 5,
-              paddingHorizontal: 9,
-              borderRadius: 99,
-              backgroundColor: "rgba(244, 114, 182, 0.16)",
+              paddingHorizontal: 8,
+              borderRadius: 7,
+              backgroundColor: C_SURFACE,
             })
             .onClick(async () => {
               soundEngine.playUiTick()
@@ -1015,12 +1180,12 @@ export function attachStudioUI(
                 }
               }
             }),
-          UIButton(UIText("Открыть").style({ color: moodInfo.primaryHex, fontSize: 12, fontWeight: 700 }))
+          UIButton(UIText("Открыть").style({ color: C_INK, fontSize: 11, fontWeight: 700 }))
             .style({
               paddingVertical: 5,
-              paddingHorizontal: 11,
-              borderRadius: 99,
-              backgroundColor: "rgba(56, 189, 248, 0.14)",
+              paddingHorizontal: 10,
+              borderRadius: 7,
+              backgroundColor: C_SURFACE_HI,
             })
             .onClick(() => {
               try {
@@ -1028,19 +1193,21 @@ export function attachStudioUI(
                 const pcs = JSON.parse(item.piecesJson) as PieceSpec[]
                 galleryModal.hide()
                 engine.loadCustomPatch(moodKey, em, pcs, item.title)
-                toast(`Загружено: ${item.title}`)
+                toast(item.title)
               } catch {
-                toast("Не удалось прочитать композицию")
+                toast("Ошибка чтения")
               }
             }),
-        ).style({ gap: 6, alignItems: "center" }),
+        ).style({ gap: 5, alignItems: "center" }),
       ).style({
         justifyContent: "space-between",
         alignItems: "center",
-        paddingVertical: 8,
-        paddingHorizontal: 10,
-        borderRadius: 14,
-        backgroundColor: "rgba(30, 41, 59, 0.65)",
+        paddingVertical: 7,
+        paddingHorizontal: 9,
+        borderRadius: 10,
+        backgroundColor: "rgba(255, 255, 255, 0.04)",
+        borderWidth: 1,
+        borderColor: C_BORDER,
       })
     }),
   ).style({
@@ -1051,13 +1218,13 @@ export function attachStudioUI(
   const galleryModal = UIWidget(
     UIColumn(
       UIRow(
-        UIText("Галерея Эфира").style({ color: "#f8fafc", fontSize: 16, fontWeight: 800 }),
-        UIButton(UIText("Закрыть").style({ color: "#94a3b8", fontSize: 12, fontWeight: 600 }))
+        UIText("Галерея Эфира").style({ color: C_INK, fontSize: 15, fontWeight: 800 }),
+        UIButton(UIText("×").style({ color: C_MUTED, fontSize: 16, fontWeight: 700 }))
           .style({
-            paddingVertical: 5,
-            paddingHorizontal: 10,
-            borderRadius: 99,
-            backgroundColor: "rgba(255,255,255,0.08)",
+            width: 28,
+            height: 28,
+            borderRadius: 8,
+            backgroundColor: C_SURFACE,
           })
           .named("btn-close-gallery")
           .onClick(() => galleryModal.hide()),
@@ -1066,20 +1233,20 @@ export function attachStudioUI(
       UIRow(titleInput, publishBtn).style({ gap: 6, alignItems: "center", justifyContent: "space-between" }),
       galleryListBox,
     ).style({
-      width: 336,
-      padding: 18,
-      gap: 10,
-      borderRadius: 24,
-      backgroundColor: IS_OPAQUE_HUD ? "rgba(11, 17, 34, 0.98)" : "rgba(11, 17, 34, 0.95)",
+      width: 332,
+      padding: 16,
+      gap: 9,
+      borderRadius: 16,
+      backgroundColor: C_MODAL_BG,
       backdropBlur: HUD_MODAL_BLUR,
       borderWidth: 1,
-      borderColor: "rgba(56, 189, 248, 0.35)",
-      boxShadow: "0 16px 40px rgba(0,0,0,0.6)",
+      borderColor: C_BORDER_HI,
+      boxShadow: "0 16px 40px rgba(0,0,0,0.65)",
     }),
   )
     .style({
       display: "none",
-      overlayColor: "rgba(4, 7, 18, 0.65)",
+      overlayColor: "rgba(4, 6, 12, 0.65)",
       colorScheme: "dark",
     })
     .named("modal-gallery")
@@ -1098,25 +1265,26 @@ export function attachStudioUI(
   studioScene.widgets.append(aiModal)
   studioScene.widgets.append(galleryModal)
 
+  // --- Dirty-checked UI Refresh State ---
   let lastConcertMode: boolean | null = null
-  let lastIsHarmony: boolean | null = null
+  let lastMode: GameMode | null = null
   let lastMood: MoodId | null = null
   let lastBpm = -1
   let lastConductor: boolean | null = null
   let lastGyro: boolean | null = null
   let lastLevelKey = ""
-  let lastSandboxHint = ""
-  let lastSandboxColor = ""
+  let lastGenKey = ""
+  let lastActionKey = ""
+  let lastZoomKey = ""
+  let lastHintState: boolean | null = null
   let lastSelKey = ""
   let lastResPct = -1
   let lastResColor = ""
   let lastRingText = ""
 
-  let lastActivePreset = ""
-
   const updateResonance = (pct: number, overdrive: boolean) => {
     const clamped = Math.max(0, Math.min(100, pct))
-    const color = overdrive ? "#facc15" : "#e2e8f0"
+    const color = overdrive ? C_GOLD : C_INK
     if (clamped === lastResPct && color === lastResColor) return
     lastResPct = clamped
     lastResColor = color
@@ -1129,7 +1297,7 @@ export function attachStudioUI(
   const updateRingProgress = (text: string) => {
     if (text === lastRingText) return
     lastRingText = text
-    ringBadgeText.text = text
+    statusTelemetryText.text = text
   }
 
   const updateSelectedAngle = (kind: PieceKind, angle: number) => {
@@ -1143,7 +1311,7 @@ export function attachStudioUI(
   const refresh = () => {
     const theme = MOOD_THEMES[engine.mood]
     if (engine.mood !== lastMood || engine.emitter.bpm !== lastBpm) {
-      concertChordText.text = `Живой Концерт · ${theme.label} · ${engine.emitter.bpm} BPM`
+      concertChordText.text = `Концерт · ${theme.label} · ${engine.emitter.bpm} BPM`
     }
 
     if (engine.concertMode !== lastConcertMode) {
@@ -1160,98 +1328,136 @@ export function attachStudioUI(
     }
     if (engine.concertMode) return
 
-    const isHarmony = engine.mode === "harmony"
-    if (isHarmony !== lastIsHarmony) {
-      lastIsHarmony = isHarmony
-      modeHarmonyBtn.style({
-        backgroundColor: isHarmony ? "#f1f5f9" : "transparent",
-      })
-      modeHarmonyText.style({
-        color: isHarmony ? "#0b0e16" : "#94a3b8",
-      })
-      modeSandboxBtn.style({
-        backgroundColor: !isHarmony ? "#f1f5f9" : "transparent",
-      })
-      modeSandboxText.style({
-        color: !isHarmony ? "#0b0e16" : "#94a3b8",
-      })
+    const mode = engine.mode
+    const isHarmony = mode === "harmony"
+    const isGen = mode === "generator"
+    const isSandbox = mode === "sandbox"
+    const isPuzzle = isHarmony || isGen
+    const isPlanned = engine.isPlannedRule()
+
+    if (mode !== lastMode) {
+      lastMode = mode
+      modeHarmonyBtn.style({ backgroundColor: isHarmony ? C_INK : "transparent" })
+      modeHarmonyLabel.style({ color: isHarmony ? C_DARK : C_MUTED })
+      modeGenBtn.style({ backgroundColor: isGen ? C_INK : "transparent" })
+      modeGenLabel.style({ color: isGen ? C_DARK : C_MUTED })
+      modeSandboxBtn.style({ backgroundColor: isSandbox ? C_INK : "transparent" })
+      modeSandboxLabel.style({ color: isSandbox ? C_DARK : C_MUTED })
+
       harmonyBar.style({ display: isHarmony ? "flex" : "none" })
-      sandboxBar.style({ display: !isHarmony ? "flex" : "none" })
-      paletteRow.style({ display: !isHarmony ? "flex" : "none" })
+      generatorBar.style({ display: isGen ? "flex" : "none" })
+      sandboxBar.style({ display: isSandbox ? "flex" : "none" })
+      paletteRow.style({ display: isSandbox ? "flex" : "none" })
+      puzzleActionRow.style({ display: isPuzzle ? "flex" : "none" })
+      gyroBtn.style({ display: isSandbox ? "flex" : "none" })
     }
 
+    // Campaign bar updates
     if (isHarmony) {
       const def = HARMONY_LEVELS[engine.levelIndex]
-      const ringText = engine.getRingProgressText()
-      updateRingProgress(ringText)
-      const lvlKey = `${engine.levelIndex}:${engine.mood}:${engine.solvedLevels.size}`
+      const lvlKey = `${engine.levelIndex}:${engine.solvedLevels.size}:${def.rule}`
       if (lvlKey !== lastLevelKey) {
         lastLevelKey = lvlKey
-        levelTitleText.text = def.title
-        subtitleText.text = def.hint
-        progressDotNodes.forEach((dot, i) => {
+        const num = String(engine.levelIndex + 1).padStart(2, "0")
+        levelTitleText.text = `${num}/${HARMONY_LEVELS.length} · ${def.title}`
+        ruleTagText.text = def.rule === "keepalive" ? `${def.surviveSeconds ?? 8} с` : RULE_SHORT[def.rule]
+        progressBars.forEach((bar, i) => {
           const solved = engine.solvedLevels.has(i)
           const current = i === engine.levelIndex
-          dot.style({
-            width: current ? 15 : solved ? 9 : 5,
-            backgroundColor: solved
-              ? "#eab308"
-              : current
-                ? "#f8fafc"
-                : "rgba(255, 255, 255, 0.2)",
+          bar.style({
+            backgroundColor: solved ? C_GOLD : current ? C_INK : "rgba(255, 255, 255, 0.12)",
           })
         })
       }
-    } else {
-      const titlePart = engine.activeTitle || "Свободный синтез"
-      if (titlePart !== lastActivePreset) {
-        lastActivePreset = titlePart
-        for (const item of presetBtnEntries) {
-          const active = item.title === titlePart
-          item.btn.style({
-            backgroundColor: active ? "rgba(255, 255, 255, 0.18)" : "rgba(255, 255, 255, 0.055)",
+    }
+
+    // Generator bar updates
+    if (isGen) {
+      const genKey = `${engine.genRule}:${engine.genDifficulty}:${engine.genSeed}`
+      if (genKey !== lastGenKey) {
+        lastGenKey = genKey
+        genTitleText.text = engine.activeTitle
+        for (const r of genRuleButtons) {
+          const on = r.rule === engine.genRule
+          r.btn.style({ backgroundColor: on ? C_INK : "transparent" })
+          r.lbl.style({ color: on ? C_DARK : C_MUTED })
+        }
+        for (const d of genDiffButtons) {
+          const on = d.diff === engine.genDifficulty
+          d.btn.style({
+            backgroundColor: on ? C_GOLD_DIM : C_SURFACE,
+            borderWidth: 1,
+            borderColor: on ? C_GOLD_BORDER : "transparent",
           })
-          item.txt.style({
-            color: active ? "#ffffff" : "#94a3b8",
-          })
+          d.lbl.style({ color: on ? C_GOLD : C_MUTED })
         }
       }
-      let nextHint: string
-      let nextColor: string
-      if (engine.overdriveTimer > 0) {
-        nextHint = `• РЕЗОНАНС СВЕРХНОВОЙ · ${titlePart}`
-        nextColor = "#facc15"
-      } else if (engine.conductorMode) {
-        nextHint = "Кисть: проведи пальцем — нарисуешь световой мост"
-        nextColor = "#e2e8f0"
+    }
+
+    // Hint button highlight
+    if (isPuzzle && engine.hintVisible !== lastHintState) {
+      lastHintState = engine.hintVisible
+      const hBg = engine.hintVisible ? C_GOLD_DIM : C_SURFACE
+      const hBorder = engine.hintVisible ? C_GOLD_BORDER : C_BORDER
+      const hCol = engine.hintVisible ? C_GOLD : C_MUTED
+      hintBtn.style({ backgroundColor: hBg, borderColor: hBorder })
+      hintBtnLabel.style({ color: hCol })
+      genHintBtn.style({ backgroundColor: hBg, borderColor: hBorder })
+      genHintBtnLabel.style({ color: hCol })
+    }
+
+    // Puzzle action row (ПУСК / СТОП + telemetry + visibility of BPM & Resonance line)
+    if (isPuzzle) {
+      updateRingProgress(engine.getRingProgressText())
+    }
+    const actionKey = `${isPlanned ? 1 : 0}:${engine.attemptPhase}:${isSandbox ? 1 : 0}`
+    if (actionKey !== lastActionKey) {
+      lastActionKey = actionKey
+      launchBtn.style({ display: isPlanned ? "flex" : "none" })
+      bpmBtn.style({ display: isPlanned ? "none" : "flex" })
+      resonanceTrack.style({ display: isPlanned ? "none" : "flex" })
+      if (isPlanned) {
+        const running = engine.attemptPhase === "running"
+        launchBtnLabel.text = running ? "СТОП" : "ПУСК"
+        launchBtnLabel.style({ color: running ? C_INK : C_DARK })
+        launchBtn.style({
+          backgroundColor: running ? C_SURFACE_HI : C_GOLD,
+          borderWidth: running ? 1 : 0,
+          borderColor: running ? C_BORDER_HI : "transparent",
+        })
+        statusTelemetryText.style({ color: running ? C_GOLD : C_INK })
       } else {
-        nextHint = `${titlePart} · Свайп — веер · Кисть — мосты`
-        nextColor = "#94a3b8"
+        statusTelemetryText.style({ color: C_INK })
       }
-      if (nextHint !== lastSandboxHint) {
-        lastSandboxHint = nextHint
-        sandboxHintText.text = nextHint
-      }
-      if (nextColor !== lastSandboxColor) {
-        lastSandboxColor = nextColor
-        sandboxHintText.style({ color: nextColor })
-      }
+    }
+
+    // Camera zoom toggle visibility (shown on larger arenas > 1.12x)
+    const canZoom = engine.arenaScale > 1.12
+    const zoomKey = `${canZoom ? 1 : 0}:${engine.cameraZoomed ? 1 : 0}`
+    if (zoomKey !== lastZoomKey) {
+      lastZoomKey = zoomKey
+      zoomBtn.style({
+        display: canZoom ? "flex" : "none",
+        backgroundColor: engine.cameraZoomed ? C_GOLD_DIM : C_SURFACE,
+        borderColor: engine.cameraZoomed ? C_GOLD_BORDER : C_BORDER,
+      })
+      zoomBtnText.text = engine.cameraZoomed ? "Обзор" : "Зум"
+      zoomBtnText.style({ color: engine.cameraZoomed ? C_GOLD : C_MUTED })
     }
 
     if (engine.conductorMode !== lastConductor) {
       lastConductor = engine.conductorMode
       conductorBtnText.text = engine.conductorMode ? "Кисть*" : "Кисть"
-      conductorBtnText.style({ color: engine.conductorMode ? "#0b0e16" : "#f8fafc" })
+      conductorBtnText.style({ color: engine.conductorMode ? C_DARK : C_INK })
       conductorBtn.style({
-        backgroundColor: engine.conductorMode ? "#facc15" : "rgba(255, 255, 255, 0.13)",
-        borderColor: engine.conductorMode ? "#facc15" : "rgba(255, 255, 255, 0.16)",
+        backgroundColor: engine.conductorMode ? C_GOLD : C_SURFACE,
+        borderColor: engine.conductorMode ? C_GOLD : C_BORDER,
       })
     }
 
     if (engine.mood !== lastMood) {
       lastMood = engine.mood
       moodBtnText.text = `• ${theme.label}`
-      moodBtnText.style({ color: theme.primaryHex })
     }
     if (engine.emitter.bpm !== lastBpm) {
       lastBpm = engine.emitter.bpm
@@ -1260,19 +1466,27 @@ export function attachStudioUI(
     if (engine.gyroEnabled !== lastGyro) {
       lastGyro = engine.gyroEnabled
       gyroText.text = engine.gyroEnabled ? "Гиро*" : "Гиро"
-      gyroText.style({ color: engine.gyroEnabled ? "#fde047" : "#cbd5e1" })
+      gyroText.style({ color: engine.gyroEnabled ? C_GOLD : C_MUTED })
     }
 
-    updateResonance(Math.round(engine.getSupernovaProgress() * 100), engine.overdriveTimer > 0)
+    if (!isPlanned) {
+      updateResonance(Math.round(engine.getSupernovaProgress() * 100), engine.overdriveTimer > 0)
+    }
 
     const sel = engine.getSelectedPiece()
     if (sel && !sel.locked) {
-      const selKey = `${sel.id}:${Math.round(sel.angle)}:${isHarmony ? 1 : 0}`
+      const selKey = `${sel.id}:${Math.round(sel.angle)}:${isSandbox ? 1 : 0}`
       if (selKey !== lastSelKey) {
         lastSelKey = selKey
         const label = PIECE_LABELS[sel.kind] ?? "Модуль"
         selTitleText.text = `${label} · ${Math.round(sel.angle)}°`
-        deletePieceBtn.style({ display: isHarmony ? "none" : "flex" })
+        const canRotate = sel.kind === "prism" || sel.kind === "splitter" || sel.kind === "portal"
+        rotLeftBigBtn.style({ display: canRotate ? "flex" : "none" })
+        rotLeftFineBtn.style({ display: canRotate ? "flex" : "none" })
+        rotRightFineBtn.style({ display: canRotate ? "flex" : "none" })
+        rotRightBigBtn.style({ display: canRotate ? "flex" : "none" })
+        tuneBtn.style({ display: isSandbox ? "flex" : "none" })
+        deletePieceBtn.style({ display: isSandbox ? "flex" : "none" })
         inspectorRow.style({ display: "flex" })
       }
     } else if (lastSelKey !== "none") {
@@ -1281,13 +1495,22 @@ export function attachStudioUI(
     }
   }
 
-  const showVictory = (lvlIdx: number, isFinal: boolean) => {
-    const def = HARMONY_LEVELS[lvlIdx]
-    victoryHeadline.text = isFinal ? "СИМФОНИЯ ЗАВЕРШЕНА!" : "СОЗВЕЗДИЕ ПРОБУЖДЕНО"
-    victoryBody.text = isFinal
-      ? `Все ${HARMONY_LEVELS.length} созвездий открыты! Попробуй Свободный Синтез, AI Vision и AR-комнату.`
-      : `Этап «${def.title}» зазвучал в полной гармонии.`
-    victoryNextLabel.text = isFinal ? "Открыть Синтез →" : "Следующий этап →"
+  const showVictory = (info: VictoryInfo) => {
+    if (info.mode === "generator") {
+      victoryHeadline.text = "РЕШЕНО"
+      victoryBody.text = `${info.title} · попыток: ${info.attempts}`
+      victoryNextLabel.text = "Новый →"
+    } else if (info.isFinal) {
+      victoryHeadline.text = "КАМПАНИЯ ЗАВЕРШЕНА"
+      victoryBody.text = `Все ${HARMONY_LEVELS.length} залов пройдены`
+      victoryNextLabel.text = "В Генератор →"
+    } else {
+      victoryHeadline.text = "ПРОЙДЕНО"
+      const num = String(info.levelIndex + 1).padStart(2, "0")
+      const attemptPart = info.rule === "flow" ? "" : ` · попыток: ${info.attempts}`
+      victoryBody.text = `${num} · ${info.title}${attemptPart}`
+      victoryNextLabel.text = "Дальше →"
+    }
     victoryModal.show()
   }
 
@@ -1300,32 +1523,31 @@ export function attachArUI(
   engine: AetherEngine,
   onExitAR: () => void,
 ): void {
-  const arSubtitle = UIText(
-    "1 палец — двигать · 2 пальца — масштаб · «AI комнаты» читает кадр!",
-  ).style({
-    color: "#e2e8f0",
-    fontSize: 11,
+  const arSubtitle = UIText("Перемещение 1 пальцем · Масштаб 2 пальцами").style({
+    color: C_MUTED,
+    fontSize: 10.5,
     textAlign: "center",
   })
 
   const arTop = UIWidget(
     UIColumn(
-      UIText("AETHER AR · Живая скульптура в комнате").style({
-        color: "#fde047",
-        fontSize: 13,
+      UIText("AETHER AR").style({
+        color: C_GOLD,
+        fontSize: 12,
         fontWeight: 800,
+        letterSpacing: 1.2,
         textAlign: "center",
       }),
       arSubtitle,
     ).style({
-      paddingVertical: 8,
+      paddingVertical: 7,
       paddingHorizontal: 14,
       gap: 2,
-      borderRadius: 18,
-      backgroundColor: IS_OPAQUE_HUD ? "rgba(8, 13, 30, 0.9)" : "rgba(8, 13, 30, 0.8)",
+      borderRadius: 12,
+      backgroundColor: C_BG,
       backdropBlur: HUD_BLUR,
       borderWidth: 1,
-      borderColor: "rgba(253, 224, 71, 0.4)",
+      borderColor: C_BORDER,
     }),
   ).style({
     top: "safe-top",
@@ -1337,111 +1559,70 @@ export function attachArUI(
 
   let arVisionBusy = false
 
+  const makeArBtn = (label: string, name: string, gold: boolean, onTap: () => void) =>
+    UIButton(UIText(label).style({ color: gold ? C_DARK : C_INK, fontSize: 11, fontWeight: gold ? 800 : 700 }))
+      .style({
+        paddingVertical: 7,
+        paddingHorizontal: 12,
+        borderRadius: 9,
+        backgroundColor: gold ? C_GOLD : C_SURFACE_HI,
+        borderWidth: gold ? 0 : 1,
+        borderColor: C_BORDER_HI,
+      })
+      .named(name)
+      .onClick(onTap)
+
   const arBottom = UIWidget(
     UIColumn(
       UIRow(
-        UIButton(UIText("Волна").style({ color: "#fde047", fontSize: 11.5, fontWeight: 700 }))
-          .style({
-            paddingVertical: 7,
-            paddingHorizontal: 12,
-            borderRadius: 99,
-            backgroundColor: "rgba(250, 204, 21, 0.18)",
-            borderWidth: 1,
-            borderColor: "rgba(250, 204, 21, 0.45)",
-          })
-          .named("btn-ar-burst")
-          .onClick(() => {
-            engine.triggerArpeggioBurst()
-          }),
-        UIButton(UIText("AI комнаты").style({ color: "#e9d5ff", fontSize: 11.5, fontWeight: 800 }))
-          .style({
-            paddingVertical: 7,
-            paddingHorizontal: 12,
-            borderRadius: 99,
-            backgroundColor: "rgba(168, 85, 247, 0.28)",
-            borderWidth: 1,
-            borderColor: "rgba(192, 132, 252, 0.55)",
-          })
-          .named("btn-ar-vision")
-          .onClick(async () => {
-            if (arVisionBusy) return
-            arVisionBusy = true
-            soundEngine.playUiTick()
-            arSubtitle.text = "AI Vision читает твою комнату..."
-            try {
-              const frame = await arScene.captureFrame()
-              const res = await composeSculptureFromPhoto(frame, "Моя комната в AR")
-              engine.loadCustomPatch(res.mood, res.emitter, res.pieces, res.title)
-              arSubtitle.text = `${res.title} · ${res.poeticNote}`
-              toast(`Комната → ${res.title}`)
-            } catch {
-              arSubtitle.text = "1 палец — двигать · 2 пальца — масштаб и поворот"
-              toast("Не удалось считать кадр AR")
-            } finally {
-              arVisionBusy = false
-            }
-          }),
-        UIButton(UIText("Фото").style({ color: "#38bdf8", fontSize: 11.5, fontWeight: 700 }))
-          .style({
-            paddingVertical: 7,
-            paddingHorizontal: 12,
-            borderRadius: 99,
-            backgroundColor: "rgba(56, 189, 248, 0.18)",
-            borderWidth: 1,
-            borderColor: "rgba(56, 189, 248, 0.45)",
-          })
-          .named("btn-ar-capture")
-          .onClick(() => {
-            void engine.captureAndShare()
-          }),
+        makeArBtn("Волна", "btn-ar-burst", true, () => engine.triggerArpeggioBurst()),
+        makeArBtn("AI комнаты", "btn-ar-vision", false, async () => {
+          if (arVisionBusy) return
+          arVisionBusy = true
+          soundEngine.playUiTick()
+          arSubtitle.text = "AI Vision анализирует комнату..."
+          try {
+            const frame = await arScene.captureFrame()
+            const res = await composeSculptureFromPhoto(frame, "Моя комната в AR")
+            engine.loadCustomPatch(res.mood, res.emitter, res.pieces, res.title)
+            arSubtitle.text = res.title
+            toast(`Комната → ${res.title}`)
+          } catch {
+            arSubtitle.text = "Перемещение 1 пальцем · Масштаб 2 пальцами"
+            toast("Не удалось считать кадр AR")
+          } finally {
+            arVisionBusy = false
+          }
+        }),
+        makeArBtn("Фото", "btn-ar-capture", false, () => {
+          void engine.captureAndShare()
+        }),
       ).style({ gap: 6, justifyContent: "center" }),
       UIRow(
-        UIButton(UIText("На стол").style({ color: "#f8fafc", fontSize: 11.5, fontWeight: 700 }))
-          .style({
-            paddingVertical: 7,
-            paddingHorizontal: 12,
-            borderRadius: 99,
-            backgroundColor: "rgba(255, 255, 255, 0.12)",
-          })
-          .onClick(() => {
-            soundEngine.playUiTick()
-            arScene.placeRoot()
-          }),
-        UIButton(UIText("Тембр").style({ color: "#fde047", fontSize: 11.5, fontWeight: 700 }))
-          .style({
-            paddingVertical: 7,
-            paddingHorizontal: 12,
-            borderRadius: 99,
-            backgroundColor: "rgba(255, 255, 255, 0.12)",
-          })
-          .onClick(() => {
-            soundEngine.playUiTick()
-            const nextIdx = (MOOD_ORDER.indexOf(engine.mood) + 1) % MOOD_ORDER.length
-            engine.setMood(MOOD_ORDER[nextIdx], true)
-            toast(`Тембр: ${MOOD_THEMES[engine.mood].label}`)
-          }),
-        UIButton(UIText("← В 3D").style({ color: "#090e1f", fontSize: 11.5, fontWeight: 800 }))
-          .style({
-            paddingVertical: 7,
-            paddingHorizontal: 14,
-            borderRadius: 99,
-            backgroundColor: "#38bdf8",
-          })
-          .named("btn-exit-ar")
-          .onClick(() => {
-            soundEngine.playUiTick()
-            onExitAR()
-          }),
+        makeArBtn("На стол", "btn-ar-place", false, () => {
+          soundEngine.playUiTick()
+          arScene.placeRoot()
+        }),
+        makeArBtn("Лад", "btn-ar-mood", false, () => {
+          soundEngine.playUiTick()
+          const nextIdx = (MOOD_ORDER.indexOf(engine.mood) + 1) % MOOD_ORDER.length
+          engine.setMood(MOOD_ORDER[nextIdx], true)
+          toast(MOOD_THEMES[engine.mood].label)
+        }),
+        makeArBtn("← В 3D", "btn-exit-ar", false, () => {
+          soundEngine.playUiTick()
+          onExitAR()
+        }),
       ).style({ gap: 6, justifyContent: "center" }),
     ).style({
       gap: 6,
       paddingVertical: 8,
-      paddingHorizontal: 12,
-      borderRadius: 20,
-      backgroundColor: IS_OPAQUE_HUD ? "rgba(8, 13, 30, 0.92)" : "rgba(8, 13, 30, 0.84)",
+      paddingHorizontal: 10,
+      borderRadius: 14,
+      backgroundColor: C_BG,
       backdropBlur: HUD_BAR_BLUR,
       borderWidth: 1,
-      borderColor: "rgba(148, 163, 184, 0.22)",
+      borderColor: C_BORDER,
     }),
   ).style({
     bottom: "safe-bottom",

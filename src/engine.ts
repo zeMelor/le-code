@@ -1,3 +1,4 @@
+import { generatePuzzle, type GeneratorDifficulty } from "./generator"
 import {
   getCachedBumperDrum,
   getCachedCosmicShard,
@@ -9,23 +10,33 @@ import {
 } from "./geometry"
 import { HARMONY_LEVELS, SANDBOX_PRESETS } from "./levels"
 import { PERF } from "./perf"
+import {
+  BASE_GRAVITY_Y,
+  MAX_SPHERE_SPEED,
+  PRISM_BOUNCE,
+  SPHERE_RADIUS,
+  getArenaBounds,
+  type ArenaBounds,
+} from "./physics"
 import { soundEngine } from "./sound"
 import {
   MOOD_THEMES,
+  type AttemptPhase,
   type EmitterSpec,
   type GameMode,
   type GuideTarget,
+  type LevelDef,
   type MoodId,
   type PieceKind,
   type PieceSpec,
+  type PreviewMode,
+  type PuzzleRule,
+  type SolutionPlacement,
 } from "./types"
 import { ResonatorCanvas } from "./visualizer"
 
 const STORAGE_LEVEL_KEY = "aether.unlockedLevel.v1"
 const STORAGE_SOLVED_KEY = "aether.solvedSet.v1"
-const SPHERE_RADIUS = 0.18
-const BASE_GRAVITY_Y = -5.6
-const PRISM_BOUNCE = 0.88
 const AR_SCALE = 0.08
 const MAX_LIGHT_BRIDGES = 4
 
@@ -107,8 +118,11 @@ interface PieceVisual {
   ringSegments?: Mesh[]
   ringDimMat?: Material
   ringLitMat?: Material
+  ringCoreMat?: Material
   ringSatellite?: Node
+  orderPips?: Mesh[]
   hits: number
+  lastHitAt: number
   orbitalA?: Node
   orbitalB?: Node
 }
@@ -164,12 +178,21 @@ interface MoodMaterials {
   comboSpheres: Material[]
 }
 
+export interface VictoryInfo {
+  mode: GameMode
+  levelIndex: number
+  title: string
+  rule: PuzzleRule
+  attempts: number
+  isFinal: boolean
+}
+
 export interface EngineCallbacks {
   onStateChange?: () => void
   onResonanceChange?: (pct: number, overdrive: boolean) => void
   onRingProgressChange?: (text: string) => void
   onSelectedAngleChange?: (kind: PieceKind, angle: number) => void
-  onLevelComplete?: (levelIndex: number, isFinal: boolean) => void
+  onLevelComplete?: (info: VictoryInfo) => void
 }
 
 export class AetherEngine {
@@ -184,6 +207,31 @@ export class AetherEngine {
   gyroEnabled = false
   inAR = false
 
+  // Puzzle rules, dynamic arena scale, camera zoom, and generator state
+  activeRule: PuzzleRule = "flow"
+  previewMode: PreviewMode = "full"
+  attemptPhase: AttemptPhase = "running"
+  arenaScale = 1.0
+  arenaBounds: ArenaBounds = getArenaBounds(1.0)
+  shotBudget = 1
+  shotsFired = 0
+  surviveTarget = 8
+  surviveElapsed = 0
+  ringDecaySeconds = 0
+  sequenceIndex = 0
+  attemptCount = 0
+  activeHint = ""
+  hintVisible = false
+  cameraZoomed = false
+
+  genRule: PuzzleRule = "oneshot"
+  genDifficulty: GeneratorDifficulty = 2
+  genSeed = 1
+  activeLevelDef: LevelDef | null = null
+  private activeSolution: SolutionPlacement[] | null = null
+  private shotQueueTimer = 0
+  private statusNotifyAccum = 0
+
   emitter: EmitterSpec = { x: 0, y: 3.6, angle: -90, speed: 3.2, bpm: 92 }
   pieces: PieceSpec[] = []
   selectedPieceId: string | null = null
@@ -197,6 +245,7 @@ export class AetherEngine {
   private activeScene: Scene | null = null
   private arContainer: Node | null = null
   private worldRoot: Node | null = null
+  private stageScaleNode: Node | null = null
   private emitterNode: Node | null = null
   private emitterNozzle: Node | null = null
   private emitterHalo: Node | null = null
@@ -276,6 +325,11 @@ export class AetherEngine {
   private camOrbitY = 0
   private targetOrbitX = 0
   private targetOrbitY = 0
+  private camPanX = 0
+  private camPanY = 0
+  private targetPanX = 0
+  private targetPanY = 0
+  private curCamDist = 13.5
 
   constructor(callbacks?: EngineCallbacks) {
     if (callbacks) this.callbacks = callbacks
@@ -317,10 +371,10 @@ export class AetherEngine {
       emissive: theme.prismEmissive,
     })
     const wall = Material.lit({
-      color: "#1e293b",
-      roughness: 0.38,
-      metallic: 0.88,
-      emissive: [0.1, 0.14, 0.24],
+      color: "#475569",
+      roughness: 0.32,
+      metallic: 0.85,
+      emissive: [0.24, 0.3, 0.44],
     })
     const bumperDrum = Material.lit({
       color: "#1e1035",
@@ -734,19 +788,53 @@ export class AetherEngine {
     this.callbacks.onStateChange?.()
   }
 
+  isPuzzleMode(): boolean {
+    return this.mode === "harmony" || this.mode === "generator"
+  }
+
+  isPlannedRule(): boolean {
+    return this.isPuzzleMode() && this.activeRule !== "flow"
+  }
+
+  private applyLevelDef(def: LevelDef, mode: "harmony" | "generator"): void {
+    this.mode = mode
+    this.activeLevelDef = def
+    this.conductorMode = false
+    this.levelSolved = false
+    this.selectedPieceId = null
+    this.activeTitle = def.title
+    this.activeHint = def.hint
+    this.activeRule = def.rule
+    this.previewMode = def.previewMode ?? "full"
+    this.arenaScale = def.arenaScale ?? 1.0
+    this.arenaBounds = getArenaBounds(this.arenaScale)
+    this.shotBudget = def.shotBudget ?? 1
+    this.shotsFired = 0
+    this.shotQueueTimer = 0
+    this.surviveTarget = def.surviveSeconds ?? 8
+    this.surviveElapsed = 0
+    this.ringDecaySeconds = def.ringDecaySeconds ?? 0
+    this.sequenceIndex = 0
+    this.attemptCount = 0
+    this.attemptPhase = this.isPlannedRule() ? "plan" : "running"
+    this.cameraZoomed = false
+    this.camPanX = 0
+    this.camPanY = 0
+    this.targetPanX = 0
+    this.targetPanY = 0
+    this.emitter = { ...def.emitter }
+    this.pieces = def.pieces.map((p) => ({ ...p }))
+    this.activeSolution = def.solution ? def.solution.map((s) => ({ ...s })) : null
+    this.guideTarget = def.guideTarget ? { ...def.guideTarget } : null
+    this.hintVisible = Boolean(def.guideTarget)
+  }
+
   /** Populate initial level state BEFORE mount() so shaders precompile with actual pieces & pools! */
   prepareInitialLevel(idx = 0): void {
     const safeIdx = Math.max(0, Math.min(HARMONY_LEVELS.length - 1, idx))
     const def = HARMONY_LEVELS[safeIdx]
-    this.mode = "harmony"
-    this.conductorMode = false
     this.levelIndex = safeIdx
-    this.levelSolved = false
-    this.selectedPieceId = null
-    this.activeTitle = def.title
-    this.emitter = { ...def.emitter }
-    this.pieces = def.pieces.map((p) => ({ ...p }))
-    this.guideTarget = def.guideTarget ? { ...def.guideTarget } : null
+    this.applyLevelDef(def, "harmony")
     this.mood = def.mood
     soundEngine.setMood(def.mood)
     this.resonator.setMood(def.mood)
@@ -933,6 +1021,7 @@ export class AetherEngine {
     this.buildSpherePool(root, pal, isAR)
     this.buildLightBridgePool(root, pal)
     this.buildEmitterVisual(root, pal)
+    this.applyArenaScale(this.arenaScale)
     this.rebuildAllPieces()
     this.rebuildGuideVisual()
     this.updatePreviewDots()
@@ -1137,6 +1226,7 @@ export class AetherEngine {
       this.worldRoot.destroy()
       this.worldRoot = null
     }
+    this.stageScaleNode = null
     this.emitterNode = null
     this.emitterNozzle = null
     this.emitterHalo = null
@@ -1145,11 +1235,39 @@ export class AetherEngine {
     this.activeScene = null
   }
 
+  private applyArenaScale(scale: number): void {
+    const s = Math.max(1, Math.min(1.8, scale || 1))
+    this.arenaScale = s
+    this.arenaBounds = getArenaBounds(s)
+    if (this.stageScaleNode) {
+      this.stageScaleNode.scale = [s, s, 1]
+    }
+    if (this.dustParticles) {
+      this.dustParticles.position = [0, -4.3 * s, -0.45]
+      this.dustParticles.scale = [s, 1, 1]
+    }
+    if (this.rimLeftLight) {
+      this.rimLeftLight.position = [-4.2 * s, 2.2 * s, 3.2 * s]
+    }
+    if (this.rimRightLight) {
+      this.rimRightLight.position = [4.2 * s, -1.8 * s, 3.2 * s]
+    }
+    if (this.inAR && this.worldRoot) {
+      this.worldRoot.scale = AR_SCALE / s
+    }
+  }
+
   private buildStudioStage(root: Node, pal: MoodMaterials): void {
     const theme = MOOD_THEMES[this.mood]
     const stage = new Node()
     stage.name = "studio-stage"
     root.add(stage)
+
+    // Scalable architectural frame wrapper so large halls (1.35x) & cathedrals (1.6x) scale cleanly in O(1)
+    const frame = new Node()
+    frame.name = "studio-stage-scale"
+    stage.add(frame)
+    this.stageScaleNode = frame
 
     // Live Canvas-mapped Resonator Backplate (non-shadow-casting!)
     const backMat = Material.unlit({
@@ -1163,11 +1281,11 @@ export class AetherEngine {
       castShadows: false,
       receiveShadows: false,
     })
-    stage.add(backplate)
+    frame.add(backplate)
 
     // Glossy obsidian mirror observatory floor + illuminated concentric sanctuary altar rings
     const floor = Mesh.box({
-      size: [22, 0.24, 16],
+      size: [26, 0.24, 18],
       position: [0, -4.92, -1.6],
       material: pal.floor,
       castShadows: false,
@@ -1187,7 +1305,7 @@ export class AetherEngine {
       castShadows: false,
       receiveShadows: false,
     })
-    stage.add(floor, altarRingInner, altarRingOuter)
+    frame.add(floor, altarRingInner, altarRingOuter)
     this.floorMesh = floor
     this.altarRingMeshes = [altarRingInner, altarRingOuter]
 
@@ -1198,7 +1316,7 @@ export class AetherEngine {
     const trimB = Mesh.box({ size: [6.56, 0.036, 0.08], position: [0, -4.59, -0.06], material: pal.neonTrim, castShadows: false, receiveShadows: false })
     this.neonTrimMeshes = [trimL, trimR, trimT, trimB]
 
-    stage.add(
+    frame.add(
       Mesh.box({ size: [0.18, 9.15, 0.44], position: [-3.36, -0.2, -0.32], material: pal.pillar, castShadows: false, receiveShadows: false }),
       Mesh.box({ size: [0.18, 9.15, 0.44], position: [3.36, -0.2, -0.32], material: pal.pillar, castShadows: false, receiveShadows: false }),
       Mesh.box({ size: [6.88, 0.18, 0.44], position: [0, 4.3, -0.32], material: pal.pillar, castShadows: false, receiveShadows: false }),
@@ -1217,7 +1335,7 @@ export class AetherEngine {
       [-3.34, -4.64],
       [3.34, -4.64],
     ] as Array<[number, number]>) {
-      stage.add(
+      frame.add(
         Mesh.from(cornerGeo, {
           position: [cx, cy, -0.06],
           scale: 0.36,
@@ -1237,7 +1355,7 @@ export class AetherEngine {
       const mat = i % 2 === 0 ? pal.eqA : pal.eqB
       const barL = Mesh.box({ size: [0.065, 0.34, 0.09], position: [-3.48, y, -0.14], material: mat, castShadows: false, receiveShadows: false })
       const barR = Mesh.box({ size: [0.065, 0.34, 0.09], position: [3.48, y, -0.14], material: mat, castShadows: false, receiveShadows: false })
-      stage.add(barL, barR)
+      frame.add(barL, barR)
       this.eqBarsL.push(barL)
       this.eqBarsR.push(barR)
     }
@@ -1261,7 +1379,7 @@ export class AetherEngine {
       castShadows: false,
       receiveShadows: false,
     })
-    stage.add(astroInner, astroMid, astroOuter)
+    frame.add(astroInner, astroMid, astroOuter)
     this.astrolabeRings = [astroInner, astroMid, astroOuter]
 
     // 4 Subtle Deep-Space Faceted Crystal Shards tucked gracefully inside viewport margins
@@ -1280,11 +1398,12 @@ export class AetherEngine {
         castShadows: false,
         receiveShadows: false,
       })
-      stage.add(mesh)
+      frame.add(mesh)
       return { mesh, basePos: [x, y, z], phase: idx * 1.1, speed: 0.45 + idx * 0.08 }
     })
 
     // Gentle upward cosmic stardust (`soft: true` = radial circular sprite, zero depth pass)
+    // Added directly to already-attached `stage` (preserving Particles scene-attachment invariant!)
     const dust = new Particles({
       space: "world",
       rate: PERF.dustRate,
@@ -1399,6 +1518,10 @@ export class AetherEngine {
   private updatePreviewDots(): void {
     if (!this.previewDots.length) return
     const pal = this.getPalette(this.mood)
+    const bounds = this.arenaBounds
+    const mode = this.mode === "sandbox" ? "full" : this.previewMode
+    const maxSteps = mode === "aim" ? 36 : 115
+    const maxDots = mode === "aim" ? Math.min(7, this.previewDots.length) : this.previewDots.length
 
     const rad = this.emitter.angle * DEG2RAD
     let sx = this.emitter.x
@@ -1411,8 +1534,14 @@ export class AetherEngine {
     let hitsRing = false
     let dotIdx = 0
     let simTime = 0
+    let bounces = 0
+    let postBounceSteps = 0
 
-    for (let step = 1; step <= 115 && dotIdx < this.previewDots.length; step++) {
+    for (let step = 1; step <= maxSteps && dotIdx < maxDots; step++) {
+      if (mode === "short" && bounces >= 1) {
+        postBounceSteps++
+        if (postBounceSteps > 24) break
+      }
       simTime += dt
       vy += BASE_GRAVITY_Y * dt
 
@@ -1434,19 +1563,20 @@ export class AetherEngine {
       sx += vx * dt
       sy += vy * dt
 
-      if (sx < -3.08) {
-        sx = -3.08
+      if (sx < -bounds.halfW) {
+        sx = -bounds.halfW
         vx = Math.abs(vx) * 0.88
-      } else if (sx > 3.08) {
-        sx = 3.08
+      } else if (sx > bounds.halfW) {
+        sx = bounds.halfW
         vx = -Math.abs(vx) * 0.88
       }
-      if (sy > 4.08) {
-        sy = 4.08
+      if (sy > bounds.topY) {
+        sy = bounds.topY
         vy = -Math.abs(vy) * 0.82
       }
-      if (sy < -4.5) break
+      if (sy < bounds.floorKillY) break
 
+      let collided = false
       for (const p of this.pieces) {
         if (p.kind === "well") continue
         if ((cd.get(p.id) ?? 0) > simTime) continue
@@ -1488,6 +1618,8 @@ export class AetherEngine {
               }
             }
             cd.set(p.id, simTime + 0.085)
+            bounces++
+            collided = true
           }
         } else if (p.kind === "bumper") {
           const rb = 0.42 * size + SPHERE_RADIUS
@@ -1510,6 +1642,8 @@ export class AetherEngine {
             vx = (vx / cs) * ts
             vy = (vy / cs) * ts
             cd.set(p.id, simTime + 0.11)
+            bounces++
+            collided = true
           }
         } else if (p.kind === "splitter") {
           const rs = 0.36 * size + SPHERE_RADIUS
@@ -1522,6 +1656,8 @@ export class AetherEngine {
             vy = -2.65 * s + 2.05 * c
             sx = p.x + vx * 0.05
             sy = p.y + vy * 0.05
+            bounces++
+            collided = true
           }
         } else if (p.kind === "portal" && p.pairId) {
           const rp = 0.48 * size
@@ -1530,12 +1666,14 @@ export class AetherEngine {
             if (partner) {
               cd.set(p.id, simTime + 0.48)
               cd.set(partner.id, simTime + 0.48)
-              const spd = Math.max(4.5, Math.min(8.8, Math.hypot(vx, vy) * 1.04))
+              const spd = Math.max(4.6, Math.min(9.0, Math.hypot(vx, vy) * 1.06))
               const outRad = partner.angle * DEG2RAD
               vx = Math.cos(outRad) * spd
               vy = Math.sin(outRad) * spd
               sx = partner.x + Math.cos(outRad) * 0.46
               sy = partner.y + Math.sin(outRad) * 0.46
+              bounces++
+              collided = true
             }
           }
         } else if (p.kind === "ring") {
@@ -1545,6 +1683,8 @@ export class AetherEngine {
           }
         }
       }
+
+      if (mode === "aim" && collided) break
 
       if (step % 5 === 0) {
         const dot = this.previewDots[dotIdx++]
@@ -1557,9 +1697,10 @@ export class AetherEngine {
       this.previewDots[j].visible = false
     }
 
-    if (hitsRing !== this.previewHitsRing) {
-      this.previewHitsRing = hitsRing
-      const mat = hitsRing ? pal.previewLock : pal.previewDefault
+    const lockHighlight = mode !== "aim" && hitsRing
+    if (lockHighlight !== this.previewHitsRing) {
+      this.previewHitsRing = lockHighlight
+      const mat = lockHighlight ? pal.previewLock : pal.previewDefault
       for (const dot of this.previewDots) {
         dot.material = mat
       }
@@ -1572,10 +1713,11 @@ export class AetherEngine {
       this.guideNode = null
     }
     this.guidePieceSpec = null
-    if (!this.worldRoot || !this.guideTarget || this.mode !== "harmony" || this.levelSolved) return
+    if (!this.worldRoot || !this.guideTarget || !this.isPuzzleMode() || this.levelSolved || !this.hintVisible) return
 
     const g = this.guideTarget
-    this.guidePieceSpec = this.pieces.find((p) => p.id === g.pieceId) ?? null
+    const targetPiece = this.pieces.find((p) => p.id === g.pieceId) ?? null
+    this.guidePieceSpec = targetPiece
     const pal = this.getPalette(this.mood)
 
     const holder = new Node()
@@ -1583,14 +1725,24 @@ export class AetherEngine {
     holder.position = [g.x, g.y, -0.04]
     holder.eulerAngles = [0, 0, g.angle]
 
-    const halfW = 0.82 * g.size
-    const halfH = 0.115
-    holder.add(
-      Mesh.box({ size: [halfW * 2, 0.032, 0.05], position: [0, halfH + 0.04, 0], material: pal.ghost, castShadows: false, receiveShadows: false }),
-      Mesh.box({ size: [halfW * 2, 0.032, 0.05], position: [0, -(halfH + 0.04), 0], material: pal.ghost, castShadows: false, receiveShadows: false }),
-      Mesh.box({ size: [0.035, halfH * 2.8, 0.05], position: [-halfW, 0, 0], material: pal.ghost, castShadows: false, receiveShadows: false }),
-      Mesh.box({ size: [0.035, halfH * 2.8, 0.05], position: [halfW, 0, 0], material: pal.ghost, castShadows: false, receiveShadows: false }),
-    )
+    if (!targetPiece || targetPiece.kind === "prism") {
+      const halfW = 0.82 * g.size
+      const halfH = 0.115
+      holder.add(
+        Mesh.box({ size: [halfW * 2, 0.032, 0.05], position: [0, halfH + 0.04, 0], material: pal.ghost, castShadows: false, receiveShadows: false }),
+        Mesh.box({ size: [halfW * 2, 0.032, 0.05], position: [0, -(halfH + 0.04), 0], material: pal.ghost, castShadows: false, receiveShadows: false }),
+        Mesh.box({ size: [0.035, halfH * 2.8, 0.05], position: [-halfW, 0, 0], material: pal.ghost, castShadows: false, receiveShadows: false }),
+        Mesh.box({ size: [0.035, halfH * 2.8, 0.05], position: [halfW, 0, 0], material: pal.ghost, castShadows: false, receiveShadows: false }),
+      )
+    } else {
+      holder.add(
+        Mesh.from(getCachedTorus(0.56 * g.size, 0.03, 28, 8), {
+          material: pal.ghost,
+          castShadows: false,
+          receiveShadows: false,
+        }),
+      )
+    }
 
     this.worldRoot.add(holder)
     this.guideNode = holder
@@ -1598,12 +1750,13 @@ export class AetherEngine {
 
   private updateGuideVisibility(): void {
     if (!this.guideNode || !this.guideTarget) return
-    if (this.levelSolved || !this.guidePieceSpec) {
+    if (this.levelSolved || !this.guidePieceSpec || !this.hintVisible) {
       if (this.guideNode.visible) this.guideNode.visible = false
       return
     }
     const d = Math.hypot(this.guidePieceSpec.x - this.guideTarget.x, this.guidePieceSpec.y - this.guideTarget.y)
-    const hide = d < 0.48
+    const angDiff = Math.abs(this.guidePieceSpec.angle - this.guideTarget.angle)
+    const hide = d < 0.42 && (this.guidePieceSpec.kind !== "prism" || angDiff < 7)
     if (this.guideNode.visible === hide) {
       this.guideNode.visible = !hide
     }
@@ -1613,35 +1766,185 @@ export class AetherEngine {
     }
   }
 
+  toggleHint(): boolean {
+    if (!this.isPuzzleMode()) return false
+    if (this.hintVisible) {
+      this.hintVisible = false
+      this.rebuildGuideVisual()
+      this.callbacks.onStateChange?.()
+      return false
+    }
+    this.hintVisible = true
+    if (this.activeSolution && this.activeSolution.length > 0) {
+      let best: SolutionPlacement | null = null
+      let bestScore = -1
+      for (const sol of this.activeSolution) {
+        const cur = this.pieces.find((p) => p.id === sol.id)
+        if (!cur) continue
+        const score = Math.hypot(cur.x - sol.x, cur.y - sol.y) + Math.abs(cur.angle - sol.angle) * 0.025
+        if (score > bestScore) {
+          bestScore = score
+          best = sol
+        }
+      }
+      if (best) {
+        const cur = this.pieces.find((p) => p.id === best.id)
+        this.guideTarget = {
+          pieceId: best.id,
+          x: best.x,
+          y: best.y,
+          angle: best.angle,
+          size: cur?.size ?? 1.1,
+        }
+      }
+    }
+    this.rebuildGuideVisual()
+    if (this.activeHint) toast(this.activeHint)
+    this.callbacks.onStateChange?.()
+    return true
+  }
+
+  toggleCameraZoom(): boolean {
+    if (this.arenaScale <= 1.12 || this.inAR) return false
+    this.cameraZoomed = !this.cameraZoomed
+    if (!this.cameraZoomed) {
+      this.targetPanX = 0
+      this.targetPanY = 0
+    }
+    this.callbacks.onStateChange?.()
+    return this.cameraZoomed
+  }
+
+  launchAttempt(): void {
+    soundEngine.unlockAudio()
+    if (!this.isPlannedRule()) {
+      this.spawnSphere()
+      return
+    }
+    if (this.attemptPhase === "running") {
+      this.resetAttempt(false)
+      return
+    }
+    this.clearSpheres()
+    this.resetRingProgress()
+    this.sequenceIndex = 0
+    this.surviveElapsed = 0
+    this.shotsFired = 0
+    this.shotQueueTimer = 0
+    this.levelSolved = false
+    this.attemptCount++
+    this.attemptPhase = "running"
+    this.selectedPieceId = null
+    this.refreshSelectionRings()
+    this.refreshSequenceVisuals()
+
+    // Fire 1st shot immediately so response feels instant
+    this.beatPulse = 1.0
+    const chordChanged = soundEngine.advanceBeat()
+    this.spawnSphere()
+    this.shotsFired = 1
+    this.shotQueueTimer = 0.38
+    if (chordChanged && !this.inAR) {
+      this.resonator.setChordIndex(soundEngine.getCurrentChordIndex())
+    }
+
+    console.log(`AETHER:launch=${this.activeRule}:${this.attemptCount}`)
+    this.callbacks.onStateChange?.()
+  }
+
+  resetAttempt(silent = true): void {
+    this.clearSpheres()
+    this.resetRingProgress()
+    this.sequenceIndex = 0
+    this.surviveElapsed = 0
+    this.shotsFired = 0
+    this.shotQueueTimer = 0
+    this.levelSolved = false
+    this.attemptPhase = this.isPlannedRule() ? "plan" : "running"
+    this.refreshSequenceVisuals()
+    if (!silent) soundEngine.playUiTick()
+    this.callbacks.onStateChange?.()
+  }
+
+  private failAttempt(reason: string): void {
+    this.clearSpheres()
+    this.resetRingProgress()
+    this.sequenceIndex = 0
+    this.surviveElapsed = 0
+    this.shotsFired = 0
+    this.shotQueueTimer = 0
+    this.attemptPhase = "plan"
+    this.refreshSequenceVisuals()
+    toast(reason)
+    this.callbacks.onStateChange?.()
+  }
+
+  private resetRingProgress(): void {
+    for (const vis of this.ringVisualList) {
+      vis.hits = 0
+      vis.lastHitAt = 0
+      this.updateRingSegments(vis)
+    }
+  }
+
   loadHarmonyLevel(idx: number): void {
     const safeIdx = Math.max(0, Math.min(HARMONY_LEVELS.length - 1, idx))
     const def = HARMONY_LEVELS[safeIdx]
-    this.mode = "harmony"
-    this.conductorMode = false
     this.levelIndex = safeIdx
-    this.levelSolved = false
-    this.selectedPieceId = null
-    this.activeTitle = def.title
-    this.emitter = { ...def.emitter }
-    this.pieces = def.pieces.map((p) => ({ ...p }))
-    this.guideTarget = def.guideTarget ? { ...def.guideTarget } : null
+    this.applyLevelDef(def, "harmony")
     if (this.mood !== def.mood) {
       this.applyMoodInPlace(def.mood, false)
     } else {
       soundEngine.setMood(def.mood)
     }
+    this.applyArenaScale(this.arenaScale)
     this.syncSceneState()
     console.log(`AETHER:level=${def.id}`)
+    this.callbacks.onStateChange?.()
+  }
+
+  loadGeneratedPuzzle(
+    rule: PuzzleRule = this.genRule,
+    difficulty: GeneratorDifficulty = this.genDifficulty,
+    newSeed = true,
+  ): void {
+    this.genRule = rule
+    this.genDifficulty = difficulty
+    if (newSeed) {
+      this.genSeed = (this.genSeed + 1 + Math.floor(Math.random() * 17)) % 99999
+    }
+    const def = generatePuzzle(this.genRule, this.genDifficulty, this.genSeed)
+    this.applyLevelDef(def, "generator")
+    if (this.mood !== def.mood) {
+      this.applyMoodInPlace(def.mood, false)
+    } else {
+      soundEngine.setMood(def.mood)
+    }
+    this.applyArenaScale(this.arenaScale)
+    this.syncSceneState()
+    console.log(`AETHER:gen=${this.genRule}:d${this.genDifficulty}:s${this.genSeed}`)
     this.callbacks.onStateChange?.()
   }
 
   loadPreset(presetIndex: number): void {
     const def = SANDBOX_PRESETS[presetIndex % SANDBOX_PRESETS.length]
     this.mode = "sandbox"
+    this.activeLevelDef = null
+    this.activeRule = "flow"
+    this.previewMode = "full"
+    this.attemptPhase = "running"
     this.levelSolved = false
     this.selectedPieceId = null
     this.activeTitle = def.title
+    this.activeHint = ""
+    this.activeSolution = null
+    this.hintVisible = false
     this.guideTarget = null
+    this.cameraZoomed = false
+    this.camPanX = 0
+    this.camPanY = 0
+    this.targetPanX = 0
+    this.targetPanY = 0
     this.emitter = { ...def.emitter }
     this.pieces = def.pieces.map((p) => ({ ...p, locked: false }))
     if (this.mood !== def.mood) {
@@ -1649,6 +1952,7 @@ export class AetherEngine {
     } else {
       soundEngine.setMood(def.mood)
     }
+    this.applyArenaScale(def.arenaScale ?? 1.0)
     this.syncSceneState()
     console.log(`AETHER:preset=${def.id}`)
     this.callbacks.onStateChange?.()
@@ -1656,10 +1960,22 @@ export class AetherEngine {
 
   loadCustomPatch(mood: MoodId, emitter: EmitterSpec, pieces: PieceSpec[], title = ""): void {
     this.mode = "sandbox"
+    this.activeLevelDef = null
+    this.activeRule = "flow"
+    this.previewMode = "full"
+    this.attemptPhase = "running"
     this.levelSolved = false
     this.selectedPieceId = null
     this.activeTitle = title
+    this.activeHint = ""
+    this.activeSolution = null
+    this.hintVisible = false
     this.guideTarget = null
+    this.cameraZoomed = false
+    this.camPanX = 0
+    this.camPanY = 0
+    this.targetPanX = 0
+    this.targetPanY = 0
     this.emitter = { ...emitter }
     this.pieces = pieces.map((p) => ({ ...p, locked: false }))
     if (this.mood !== mood) {
@@ -1667,17 +1983,26 @@ export class AetherEngine {
     } else {
       soundEngine.setMood(mood)
     }
+    this.applyArenaScale(1.0)
     this.syncSceneState()
     this.callbacks.onStateChange?.()
   }
 
   clearSandbox(): void {
     this.mode = "sandbox"
+    this.activeLevelDef = null
+    this.activeRule = "flow"
+    this.previewMode = "full"
+    this.attemptPhase = "running"
     this.levelSolved = false
     this.selectedPieceId = null
     this.activeTitle = "Чистый лист"
+    this.activeHint = ""
+    this.activeSolution = null
+    this.hintVisible = false
     this.guideTarget = null
     this.pieces = []
+    this.applyArenaScale(1.0)
     this.clearSpheres()
     this.clearLightBridges()
     this.rebuildAllPieces()
@@ -1755,6 +2080,8 @@ export class AetherEngine {
   resetCurrent(): void {
     if (this.mode === "harmony") {
       this.loadHarmonyLevel(this.levelIndex)
+    } else if (this.mode === "generator") {
+      this.loadGeneratedPuzzle(this.genRule, this.genDifficulty, false)
     } else {
       this.loadPreset(0)
     }
@@ -1897,6 +2224,7 @@ export class AetherEngine {
       if (vis.spec.kind === "well") this.wellVisualList.push(vis)
       else if (vis.spec.kind === "ring") this.ringVisualList.push(vis)
     }
+    this.ringVisualList.sort((a, b) => (a.spec.order ?? 99) - (b.spec.order ?? 99))
   }
 
   addPiece(kind: PieceKind): PieceSpec {
@@ -1978,6 +2306,9 @@ export class AetherEngine {
   rotateSelected(deltaDeg: number): void {
     const p = this.getSelectedPiece()
     if (!p || p.locked) return
+    if (this.isPlannedRule() && this.attemptPhase === "running") {
+      this.resetAttempt(true)
+    }
     p.angle = ((p.angle + deltaDeg + 180) % 360) - 180
     if (p.angle < -180) p.angle += 360
     const vis = this.pieceVisuals.get(p.id)
@@ -2128,6 +2459,24 @@ export class AetherEngine {
     this.rebuildPieceCaches()
     this.syncPortalTethers()
     this.refreshSelectionRings()
+    this.refreshSequenceVisuals()
+  }
+
+  private refreshSequenceVisuals(): void {
+    if (!this.isPuzzleMode() || this.activeRule !== "sequence") return
+    for (let i = 0; i < this.ringVisualList.length; i++) {
+      const vis = this.ringVisualList[i]
+      const isDone = i < this.sequenceIndex
+      const isNext = i === this.sequenceIndex
+      const sc = isNext ? 1.12 : isDone ? 1.0 : 0.92
+      vis.root.scale = [sc, sc, sc]
+      if (vis.orderPips && vis.ringLitMat && vis.ringDimMat) {
+        const pipMat = isDone || isNext ? vis.ringLitMat : vis.ringDimMat
+        for (const pip of vis.orderPips) {
+          pip.material = pipMat
+        }
+      }
+    }
   }
 
   private createPieceVisual(spec: PieceSpec): PieceVisual {
@@ -2144,7 +2493,9 @@ export class AetherEngine {
     let ringSegments: Mesh[] | undefined
     let ringDimMat: Material | undefined
     let ringLitMat: Material | undefined
+    let ringCoreMat: Material | undefined
     let ringSatellite: Node | undefined
+    let orderPips: Mesh[] | undefined
     let orbitalA: Node | undefined
     let orbitalB: Node | undefined
     let rotateHandle: Mesh | undefined
@@ -2277,6 +2628,7 @@ export class AetherEngine {
       ringSegments = []
       ringDimMat = pal.ringDim
       ringLitMat = pal.ringLit
+      ringCoreMat = pal.ringCore
       const segCount = 12
       const ringR = 0.56 * size
       const startLit = this.mode === "sandbox"
@@ -2292,6 +2644,24 @@ export class AetherEngine {
         })
         root.add(seg)
         ringSegments.push(seg)
+      }
+
+      if (spec.order && spec.order >= 1) {
+        orderPips = []
+        const pipCount = Math.min(4, spec.order)
+        const pipGeo = getCachedSphere(0.085 * size, PERF.dotSegW, PERF.dotSegH)
+        const spacing = 0.22 * size
+        const startX = -((pipCount - 1) * spacing) * 0.5
+        for (let pi = 0; pi < pipCount; pi++) {
+          const pip = Mesh.from(pipGeo, {
+            position: [startX + pi * spacing, 0.86 * size, 0.1],
+            material: spec.order === 1 ? ringLitMat : ringDimMat,
+            castShadows: false,
+            receiveShadows: false,
+          })
+          root.add(pip)
+          orderPips.push(pip)
+        }
       }
 
       ringSatellite = new Node()
@@ -2349,8 +2719,11 @@ export class AetherEngine {
       ringSegments,
       ringDimMat,
       ringLitMat,
+      ringCoreMat,
       ringSatellite,
+      orderPips,
       hits: 0,
+      lastHitAt: 0,
       orbitalA,
       orbitalB,
     }
@@ -2471,7 +2844,7 @@ export class AetherEngine {
     waveKind: "primary" | "secondary" | "accent" | "ring" | "well" = "primary",
   ): void {
     if (!this.inAR) {
-      this.resonator.addImpact(x, y, normPitch, hexColor)
+      this.resonator.addImpact(x, y, normPitch, hexColor, this.arenaScale)
     }
 
     // Spike corresponding 3D equalizer column bars!
@@ -2633,19 +3006,70 @@ export class AetherEngine {
         }
       }
 
-      const beatInterval = 60 / Math.max(40, this.emitter.bpm)
-      this.spawnTimer -= dt
-      if (this.spawnTimer <= 0) {
-        this.spawnTimer = beatInterval
-        this.beatPulse = 1.0
-        const chordChanged = soundEngine.advanceBeat()
-        this.spawnSphere()
-        if (chordChanged && !this.inAR) {
-          this.resonator.setChordIndex(soundEngine.getCurrentChordIndex())
+      if (!this.isPlannedRule()) {
+        const beatInterval = 60 / Math.max(40, this.emitter.bpm)
+        this.spawnTimer -= dt
+        if (this.spawnTimer <= 0) {
+          this.spawnTimer = beatInterval
+          this.beatPulse = 1.0
+          const chordChanged = soundEngine.advanceBeat()
+          this.spawnSphere()
+          if (chordChanged && !this.inAR) {
+            this.resonator.setChordIndex(soundEngine.getCurrentChordIndex())
+          }
+        }
+        if (this.isPuzzleMode() && this.ringDecaySeconds > 0 && !this.levelSolved) {
+          let decayed = false
+          for (const vis of this.ringVisualList) {
+            const target = vis.spec.targetHits ?? 3
+            if (vis.hits > 0 && vis.hits < target && this.timeAccum - vis.lastHitAt >= this.ringDecaySeconds) {
+              vis.hits = Math.max(0, vis.hits - 1)
+              vis.lastHitAt = this.timeAccum
+              this.updateRingSegments(vis)
+              decayed = true
+            }
+          }
+          if (decayed && this.callbacks.onRingProgressChange) {
+            this.callbacks.onRingProgressChange(this.getRingProgressText())
+          }
+        }
+      } else if (this.attemptPhase === "running") {
+        if (this.shotsFired < this.shotBudget) {
+          this.shotQueueTimer -= dt
+          if (this.shotQueueTimer <= 0) {
+            this.shotQueueTimer = 0.38
+            this.beatPulse = 1.0
+            const chordChanged = soundEngine.advanceBeat()
+            this.spawnSphere()
+            this.shotsFired++
+            if (chordChanged && !this.inAR) {
+              this.resonator.setChordIndex(soundEngine.getCurrentChordIndex())
+            }
+          }
         }
       }
 
       this.stepSpheres(dt, gx, gy)
+
+      if (this.isPlannedRule() && this.attemptPhase === "running" && !this.levelSolved) {
+        if (this.activeRule === "keepalive" && this.activeSpheres.length > 0) {
+          this.surviveElapsed += dt
+          this.statusNotifyAccum += dt
+          if (this.statusNotifyAccum >= 0.12) {
+            this.statusNotifyAccum = 0
+            this.callbacks.onRingProgressChange?.(this.getRingProgressText())
+          }
+          if (this.surviveElapsed >= this.surviveTarget) {
+            this.checkHarmonyCompletion()
+          }
+        } else if (this.shotsFired >= this.shotBudget && this.activeSpheres.length === 0) {
+          this.failAttempt(
+            this.activeRule === "sequence"
+              ? "Мимо — поправь углы и жми ПУСК"
+              : "Мимо — сдвинь призмы и жми ПУСК",
+          )
+        }
+      }
     }
 
     // Emitter halo + live beat ring breathing (skip idle writes!)
@@ -2845,10 +3269,12 @@ export class AetherEngine {
 
   private stepSpheres(dt: number, gx: number, gy: number): void {
     const theme = MOOD_THEMES[this.mood]
+    const bounds = this.arenaBounds
     const s = this.inAR ? AR_SCALE : 1
     const now = this.timeAccum
     const spawnedTwins = this.spawnedTwinsScratch
     spawnedTwins.length = 0
+    let keepaliveDropped = false
 
     for (let i = this.activeSpheres.length - 1; i >= 0; i--) {
       const sp = this.activeSpheres[i]
@@ -2899,20 +3325,20 @@ export class AetherEngine {
       sx += vx * dt
       sy += vy * dt
 
-      if (sx < -3.08) {
-        sx = -3.08
+      if (sx < -bounds.halfW) {
+        sx = -bounds.halfW
         vx = Math.abs(vx) * 0.88
         const np = soundEngine.playImpact("prism", [sx, sy, 0], Math.hypot(vx, vy), undefined, this.inAR, this.getArWorldPos(sx, sy))
         this.triggerVisualImpact(sx, sy, np, theme.primaryHex, "primary")
-      } else if (sx > 3.08) {
-        sx = 3.08
+      } else if (sx > bounds.halfW) {
+        sx = bounds.halfW
         vx = -Math.abs(vx) * 0.88
         const np = soundEngine.playImpact("prism", [sx, sy, 0], Math.hypot(vx, vy), undefined, this.inAR, this.getArWorldPos(sx, sy))
         this.triggerVisualImpact(sx, sy, np, theme.primaryHex, "primary")
       }
 
-      if (sy > 4.08) {
-        sy = 4.08
+      if (sy > bounds.topY) {
+        sy = bounds.topY
         vy = -Math.abs(vy) * 0.82
       }
 
@@ -3082,14 +3508,36 @@ export class AetherEngine {
           const dy = sy - p.y
           if (dx * dx + dy * dy < rr * rr) {
             sp.hitUntil.set(p.id, now + 0.45)
-            vis.pulse = 1.25
-            vis.hits++
-            this.updateRingSegments(vis)
-            const np = soundEngine.playImpact("ring", [p.x, p.y, 0], Math.hypot(vx, vy), p.noteIndex, this.inAR, this.getArWorldPos(p.x, p.y))
-            this.triggerVisualImpact(p.x, p.y, np, theme.ringHex, "ring")
-            this.onSphereChainHit(sp, p.x, p.y, "ring")
-            this.totalImpacts++
-            this.checkHarmonyCompletion()
+            if (this.isPuzzleMode() && this.activeRule === "sequence") {
+              const expected = this.ringVisualList[this.sequenceIndex]
+              if (expected && expected.spec.id === p.id) {
+                vis.pulse = 1.25
+                vis.hits++
+                vis.lastHitAt = now
+                this.sequenceIndex++
+                this.updateRingSegments(vis)
+                this.refreshSequenceVisuals()
+                const np = soundEngine.playImpact("ring", [p.x, p.y, 0], Math.hypot(vx, vy), p.noteIndex, this.inAR, this.getArWorldPos(p.x, p.y))
+                this.triggerVisualImpact(p.x, p.y, np, theme.ringHex, "ring")
+                this.onSphereChainHit(sp, p.x, p.y, "ring")
+                this.totalImpacts++
+                this.checkHarmonyCompletion()
+              } else if (vis.hits === 0) {
+                vis.pulse = 0.65
+                const np = soundEngine.playImpact("wall", [p.x, p.y, 0], Math.hypot(vx, vy), undefined, this.inAR, this.getArWorldPos(p.x, p.y))
+                this.triggerVisualImpact(p.x, p.y, np, "#94a3b8", "primary")
+              }
+            } else {
+              vis.pulse = 1.25
+              vis.hits++
+              vis.lastHitAt = now
+              this.updateRingSegments(vis)
+              const np = soundEngine.playImpact("ring", [p.x, p.y, 0], Math.hypot(vx, vy), p.noteIndex, this.inAR, this.getArWorldPos(p.x, p.y))
+              this.triggerVisualImpact(p.x, p.y, np, theme.ringHex, "ring")
+              this.onSphereChainHit(sp, p.x, p.y, "ring")
+              this.totalImpacts++
+              this.checkHarmonyCompletion()
+            }
           }
         }
       }
@@ -3142,14 +3590,18 @@ export class AetherEngine {
       }
 
       const totalSpd = Math.hypot(vx, vy)
-      if (totalSpd > 10.6) {
-        vx = (vx / totalSpd) * 10.6
-        vy = (vy / totalSpd) * 10.6
+      if (totalSpd > MAX_SPHERE_SPEED) {
+        vx = (vx / totalSpd) * MAX_SPHERE_SPEED
+        vy = (vy / totalSpd) * MAX_SPHERE_SPEED
       }
 
-      if (sy < -4.55 || sp.age > 14) {
+      const fellOut = sy < bounds.floorKillY
+      if (fellOut || (this.activeRule !== "keepalive" && sp.age > 14)) {
         this.retireSphereSlot(sp)
         this.activeSpheres.splice(i, 1)
+        if (fellOut && this.isPuzzleMode() && this.activeRule === "keepalive" && this.attemptPhase === "running" && !this.levelSolved) {
+          keepaliveDropped = true
+        }
         continue
       }
 
@@ -3158,6 +3610,11 @@ export class AetherEngine {
       sp.vx = vx
       sp.vy = vy
       sp.root.position = [sx, sy, 0]
+    }
+
+    if (keepaliveDropped) {
+      this.failAttempt("Сфера упала — дострой петлю и жми ПУСК")
+      return
     }
 
     for (const tw of spawnedTwins) {
@@ -3172,26 +3629,35 @@ export class AetherEngine {
 
   private updateRingSegments(vis: PieceVisual): void {
     const segs = vis.ringSegments
-    if (!segs || !vis.ringLitMat) return
-    const target = vis.spec.targetHits ?? 4
+    if (!segs || !vis.ringLitMat || !vis.ringDimMat) return
+    const target = vis.spec.targetHits ?? 1
     const ratio = this.mode === "sandbox" ? 1 : Math.min(1, vis.hits / target)
     const litCount = Math.round(ratio * segs.length)
     for (let i = 0; i < segs.length; i++) {
-      if (i < litCount) {
-        segs[i].material = vis.ringLitMat
-      }
+      segs[i].material = i < litCount ? vis.ringLitMat : vis.ringDimMat
     }
     if (ratio >= 1) {
       vis.mainMesh.material = vis.glowMat
+    } else if (vis.ringCoreMat) {
+      vis.mainMesh.material = vis.ringCoreMat
     }
   }
 
   private checkHarmonyCompletion(): void {
-    if (this.mode !== "harmony" || this.levelSolved) return
+    if (!this.isPuzzleMode() || this.levelSolved) return
     const rings = this.ringVisualList
-    if (rings.length === 0) return
-    const allAwake = rings.every((r) => r.hits >= (r.spec.targetHits ?? 4))
-    if (!allAwake) {
+    const allRingsHit = rings.length === 0 || rings.every((r) => r.hits >= (r.spec.targetHits ?? 1))
+
+    let solvedNow = false
+    if (this.activeRule === "keepalive") {
+      solvedNow = this.surviveElapsed >= this.surviveTarget && allRingsHit
+    } else if (this.activeRule === "sequence") {
+      solvedNow = rings.length > 0 && this.sequenceIndex >= rings.length
+    } else {
+      solvedNow = rings.length > 0 && allRingsHit
+    }
+
+    if (!solvedNow) {
       if (this.callbacks.onRingProgressChange) {
         this.callbacks.onRingProgressChange(this.getRingProgressText())
       } else {
@@ -3201,38 +3667,64 @@ export class AetherEngine {
     }
 
     this.levelSolved = true
+    this.attemptPhase = "solved"
     this.victoryOrbitTimer = 1.6
-    if (!this.solvedLevels.has(this.levelIndex)) {
-      this.solvedLevels.add(this.levelIndex)
-      localStorage.setItem(STORAGE_SOLVED_KEY, JSON.stringify([...this.solvedLevels]))
-    }
-    if (this.levelIndex + 1 > this.unlockedLevel && this.levelIndex + 1 < HARMONY_LEVELS.length) {
-      this.unlockedLevel = this.levelIndex + 1
-      localStorage.setItem(STORAGE_LEVEL_KEY, String(this.unlockedLevel))
+    if (this.mode === "harmony") {
+      if (!this.solvedLevels.has(this.levelIndex)) {
+        this.solvedLevels.add(this.levelIndex)
+        localStorage.setItem(STORAGE_SOLVED_KEY, JSON.stringify([...this.solvedLevels]))
+      }
+      if (this.levelIndex + 1 > this.unlockedLevel && this.levelIndex + 1 < HARMONY_LEVELS.length) {
+        this.unlockedLevel = this.levelIndex + 1
+        localStorage.setItem(STORAGE_LEVEL_KEY, String(this.unlockedLevel))
+      }
     }
     soundEngine.playVictory()
     for (let idx = 0; idx < rings.length; idx++) {
       const r = rings[idx]
-      this.triggerVisualImpact(r.spec.x, r.spec.y, 0.95, "#fde047", "ring")
+      this.triggerVisualImpact(r.spec.x, r.spec.y, 0.95, "#e8c56b", "ring")
       const prev = idx === 0 ? { x: this.emitter.x, y: this.emitter.y } : rings[idx - 1].spec
       this.spawnConstellationBeam(prev.x, prev.y, r.spec.x, r.spec.y, "ring", 2.4)
     }
-    console.log(`AETHER:solved=${this.levelIndex + 1}`)
+    console.log(
+      this.mode === "generator"
+        ? `AETHER:solved=gen:${this.activeRule}:${this.genSeed}`
+        : `AETHER:solved=${this.levelIndex + 1}`,
+    )
     this.callbacks.onStateChange?.()
-    this.callbacks.onLevelComplete?.(this.levelIndex, this.levelIndex >= HARMONY_LEVELS.length - 1)
+    this.callbacks.onLevelComplete?.({
+      mode: this.mode,
+      levelIndex: this.levelIndex,
+      title: this.activeTitle,
+      rule: this.activeRule,
+      attempts: Math.max(1, this.attemptCount),
+      isFinal: this.mode === "harmony" && this.levelIndex >= HARMONY_LEVELS.length - 1,
+    })
   }
 
   getRingProgressText(): string {
     const rings = this.ringVisualList
-    if (!rings.length) return ""
-    const awake = rings.filter((r) => r.hits >= (r.spec.targetHits ?? 4)).length
-    const mark = this.solvedLevels.has(this.levelIndex) ? " · Пройден" : ""
+    const awake = rings.filter((r) => r.hits >= (r.spec.targetHits ?? 1)).length
+    if (this.activeRule === "keepalive") {
+      const cur = Math.min(this.surviveTarget, this.surviveElapsed).toFixed(1)
+      const ringSuffix = rings.length > 0 ? ` · ${awake}/${rings.length}` : ""
+      return `${cur} / ${this.surviveTarget} с${ringSuffix}`
+    }
+    if (this.activeRule === "sequence") {
+      return `Порядок ${this.sequenceIndex}/${rings.length}`
+    }
+    if (this.activeRule === "oneshot") {
+      if (this.attemptPhase === "plan") {
+        return `${this.shotBudget} сфера · ${rings.length} ${rings.length === 1 ? "кольцо" : rings.length < 5 ? "кольца" : "колец"}`
+      }
+      return `Кольца ${awake}/${rings.length}`
+    }
     if (rings.length === 1) {
       const r = rings[0]
-      const target = r.spec.targetHits ?? 4
-      return `Резонанс: ${Math.min(target, r.hits)}/${target}${mark}`
+      const target = r.spec.targetHits ?? 3
+      return `Поток ${Math.min(target, r.hits)}/${target}`
     }
-    return `Кольца: ${awake}/${rings.length}${mark}`
+    return rings.length > 0 ? `Кольца ${awake}/${rings.length}` : ""
   }
 
   private updateCameraFrame(dt: number): void {
@@ -3240,22 +3732,41 @@ export class AetherEngine {
     const cam = this.activeScene.camera
     const aspect = this.cachedAspect
 
-    const baseDist = aspect < 0.65 ? 6.72 / Math.max(0.38, aspect) : 11.2
-    const dist = Math.min(16.2, Math.max(10.6, baseDist))
+    const scale = this.arenaScale
+    const baseDist = aspect < 0.65 ? (6.72 / Math.max(0.38, aspect)) * scale : 11.2 * scale
+    const overviewDist = Math.min(28.5, Math.max(10.6, baseDist))
+    const targetDist = this.cameraZoomed ? overviewDist * 0.64 : overviewDist
+
+    if (dt <= 0) {
+      this.curCamDist = targetDist
+    } else {
+      this.curCamDist += (targetDist - this.curCamDist) * Math.min(1, dt * 7.5)
+    }
+    const dist = this.curCamDist
 
     if (this.concertMode) {
       const swayA = Math.sin(this.timeAccum * 0.44) * 0.44
       const swayB = Math.cos(this.timeAccum * 0.28) * 0.2
-      const cx = Math.sin(swayA) * (dist * 0.9)
-      const cz = Math.cos(swayA) * (dist * 0.9)
+      const cx = Math.sin(swayA) * (overviewDist * 0.9)
+      const cz = Math.cos(swayA) * (overviewDist * 0.9)
       const cy = 0.25 + swayB * 2.2
       cam.position = [cx, cy, cz]
-      cam.lookAt([0, -0.15, 0])
+      cam.lookAt([0, -0.15 * scale, 0])
       return
+    }
+
+    if (this.cameraZoomed && this.isPlannedRule() && this.attemptPhase === "running" && this.activeSpheres.length > 0) {
+      const lead = this.activeSpheres[0]
+      const maxPanX = this.arenaBounds.halfW * 0.46
+      const maxPanY = this.arenaBounds.topY * 0.42
+      this.targetPanX = Math.max(-maxPanX, Math.min(maxPanX, lead.x * 0.52))
+      this.targetPanY = Math.max(-maxPanY, Math.min(maxPanY, lead.y * 0.48))
     }
 
     this.camOrbitX += (this.targetOrbitX - this.camOrbitX) * Math.min(1, dt * 8)
     this.camOrbitY += (this.targetOrbitY - this.camOrbitY) * Math.min(1, dt * 8)
+    this.camPanX += (this.targetPanX - this.camPanX) * Math.min(1, dt * 9)
+    this.camPanY += (this.targetPanY - this.camPanY) * Math.min(1, dt * 9)
 
     const introEase = 1 - Math.pow(1 - this.introProgress, 3)
     const introOffX = (1 - introEase) * 2.8
@@ -3263,15 +3774,18 @@ export class AetherEngine {
     const introOffZ = (1 - introEase) * 1.8
 
     const vicX = this.victoryOrbitTimer > 0 ? Math.sin(this.victoryOrbitTimer * 4.0) * 1.6 * (this.victoryOrbitTimer / 1.6) : 0
-    const idleX = Math.sin(this.timeAccum * 0.48) * 0.28
-    const idleY = Math.cos(this.timeAccum * 0.36) * 0.16
+    const idleX = Math.sin(this.timeAccum * 0.48) * 0.22
+    const idleY = Math.cos(this.timeAccum * 0.36) * 0.14
+
+    const lookX = this.camPanX
+    const lookY = -0.18 * scale + this.camPanY
 
     cam.position = [
-      this.camOrbitX * 2.5 + idleX + introOffX + vicX,
-      -0.05 + this.camOrbitY * 1.8 + idleY + introOffY,
+      lookX + this.camOrbitX * 2.5 + idleX + introOffX + vicX,
+      lookY + 0.12 + this.camOrbitY * 1.8 + idleY + introOffY,
       dist + introOffZ,
     ]
-    cam.lookAt([0, -0.18, 0])
+    cam.lookAt([lookX, lookY, 0])
   }
 
   private screenToWorldXY(scene: Scene, clientX: number, clientY: number): [number, number] | null {
@@ -3292,6 +3806,9 @@ export class AetherEngine {
       if (!pt) return
       const [wx, wy] = pt
 
+      const grabScale = Math.sqrt(this.arenaScale)
+      const bounds = this.arenaBounds
+
       // 1. Direct Rotate Handle on selected prism/splitter/portal
       if (this.selectedPieceId) {
         const selVis = this.pieceVisuals.get(this.selectedPieceId)
@@ -3300,7 +3817,10 @@ export class AetherEngine {
           const rad = selVis.spec.angle * DEG2RAD
           const hx = selVis.spec.x + Math.cos(rad) * offset
           const hy = selVis.spec.y + Math.sin(rad) * offset
-          if (Math.hypot(wx - hx, wy - hy) < 0.5) {
+          if (Math.hypot(wx - hx, wy - hy) < 0.52 * grabScale) {
+            if (this.isPlannedRule() && this.attemptPhase === "running") {
+              this.resetAttempt(true)
+            }
             let lastStep = Math.round(selVis.spec.angle / 10)
             let lastPreviewAt = 0
             ev.track({
@@ -3339,7 +3859,7 @@ export class AetherEngine {
       if (this.mode === "sandbox") {
         const edx = wx - this.emitter.x
         const edy = wy - this.emitter.y
-        if (edx * edx + edy * edy < 0.56 * 0.56) {
+        if (edx * edx + edy * edy < (0.56 * grabScale) ** 2) {
           this.selectedPieceId = null
           this.refreshSelectionRings()
           this.callbacks.onStateChange?.()
@@ -3354,8 +3874,8 @@ export class AetherEngine {
               prevY = m.clientY
               const mpt = this.screenToWorldXY(scene, m.clientX, m.clientY)
               if (!mpt) return
-              this.emitter.x = Math.max(-2.65, Math.min(2.65, mpt[0]))
-              this.emitter.y = Math.max(0.8, Math.min(3.85, mpt[1]))
+              this.emitter.x = Math.max(-(bounds.halfW - 0.42), Math.min(bounds.halfW - 0.42, mpt[0]))
+              this.emitter.y = Math.max(0.8, Math.min(bounds.topY - 0.22, mpt[1]))
               if (this.emitterNode) {
                 this.emitterNode.position = [this.emitter.x, this.emitter.y, 0]
               }
@@ -3382,7 +3902,7 @@ export class AetherEngine {
 
       // 3. Pick closest unlocked piece (full-bar segment distance for prisms so outer tips grab effortlessly!)
       let picked: PieceVisual | null = null
-      let bestDist = 0.82
+      let bestDist = Math.min(1.22, 0.82 * grabScale)
       for (const vis of this.pieceVisualList) {
         if (vis.spec.locked) continue
         let d: number
@@ -3405,6 +3925,9 @@ export class AetherEngine {
       }
 
       if (picked) {
+        if (this.isPlannedRule() && this.attemptPhase === "running") {
+          this.resetAttempt(true)
+        }
         const targetVis = picked
         const grabOffsetX = targetVis.spec.x - wx
         const grabOffsetY = targetVis.spec.y - wy
@@ -3414,13 +3937,17 @@ export class AetherEngine {
         soundEngine.playUiTick()
         this.callbacks.onStateChange?.()
 
+        const minX = -(bounds.halfW - 0.34)
+        const maxX = bounds.halfW - 0.34
+        const minY = bounds.bottomY + 0.65
+        const maxY = bounds.topY - 0.65
         let lastPreviewAt = 0
         ev.track({
           onMove: (m) => {
             const mpt = this.screenToWorldXY(scene, m.clientX, m.clientY)
             if (!mpt) return
-            const nx = Math.max(-2.75, Math.min(2.75, mpt[0] + grabOffsetX))
-            const ny = Math.max(-3.65, Math.min(3.35, mpt[1] + grabOffsetY))
+            const nx = Math.max(minX, Math.min(maxX, mpt[0] + grabOffsetX))
+            const ny = Math.max(minY, Math.min(maxY, mpt[1] + grabOffsetY))
             targetVis.spec.x = nx
             targetVis.spec.y = ny
             targetVis.root.position = [nx, ny, 0]
@@ -3440,7 +3967,7 @@ export class AetherEngine {
         return
       }
 
-      // 4. Empty space: tap drops sphere, fast swipe strums a 3-sphere arpeggio fan, slow drag orbits 3D camera
+      // 4. Empty space: zoomed drag pans large hall; unzoomed drag subtly orbits 3D camera; Sandbox supports tap/swipe
       let movedDist = 0
       let prevX = ev.clientX
       let prevY = ev.clientY
@@ -3471,8 +3998,15 @@ export class AetherEngine {
             endWx = mpt[0]
             endWy = mpt[1]
           }
-          this.targetOrbitX = Math.max(-0.9, Math.min(0.9, this.targetOrbitX - dx * 0.0045))
-          this.targetOrbitY = Math.max(-0.7, Math.min(0.7, this.targetOrbitY + dy * 0.0045))
+          if (this.cameraZoomed) {
+            const maxPanX = bounds.halfW * 0.48
+            const maxPanY = bounds.topY * 0.44
+            this.targetPanX = Math.max(-maxPanX, Math.min(maxPanX, this.targetPanX - dx * 0.016))
+            this.targetPanY = Math.max(-maxPanY, Math.min(maxPanY, this.targetPanY + dy * 0.016))
+          } else {
+            this.targetOrbitX = Math.max(-0.9, Math.min(0.9, this.targetOrbitX - dx * 0.0045))
+            this.targetOrbitY = Math.max(-0.7, Math.min(0.7, this.targetOrbitY + dy * 0.0045))
+          }
         },
         onEnd: () => {
           relaxOrbit()
@@ -3481,8 +4015,8 @@ export class AetherEngine {
           const speedPx = movedDist / elapsed
 
           if (movedDist < 16) {
-            const cx = Math.max(-2.85, Math.min(2.85, wx))
-            const cy = Math.max(-3.4, Math.min(3.85, wy))
+            const cx = Math.max(-(bounds.halfW - 0.24), Math.min(bounds.halfW - 0.24, wx))
+            const cy = Math.max(bounds.bottomY + 0.9, Math.min(bounds.topY - 0.24, wy))
             this.spawnSphere(cx, cy, 0, -1.2, 0)
             const np = soundEngine.playImpact("prism", [cx, cy, 0], 5.5)
             this.triggerVisualImpact(cx, cy, np, MOOD_THEMES[this.mood].primaryHex, "primary")
@@ -3496,8 +4030,8 @@ export class AetherEngine {
             const baseVy = Math.max(-4.5, Math.min(5.5, (sdy / len) * 4.2))
             for (let k = 0; k < 3; k++) {
               const frac = k / 2
-              const sx = Math.max(-2.8, Math.min(2.8, wx + sdx * frac * 0.55))
-              const sy = Math.max(-3.2, Math.min(3.7, wy + sdy * frac * 0.55))
+              const sx = Math.max(-(bounds.halfW - 0.28), Math.min(bounds.halfW - 0.28, wx + sdx * frac * 0.55))
+              const sy = Math.max(bounds.bottomY + 1.0, Math.min(bounds.topY - 0.35, wy + sdy * frac * 0.55))
               this.spawnSphere(sx, sy, baseVx + (k - 1) * 0.65, baseVy + 0.5, 1)
             }
             const np = soundEngine.playImpact("splitter", [wx, wy, 0], 7.0)
