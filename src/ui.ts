@@ -173,11 +173,19 @@ export function attachStudioUI(
     fontWeight: 700,
     textAlign: "center",
   })
-  const progressDotsText = UIText("• ○ ○ ○ ○ ○ ○ ○").style({
-    color: "#38bdf8",
-    fontSize: 10,
-    letterSpacing: 2.5,
-    textAlign: "center",
+  const progressDotNodes = HARMONY_LEVELS.map((_, i) =>
+    UIRow().style({
+      width: i === 0 ? 15 : 5,
+      height: 5,
+      borderRadius: 99,
+      backgroundColor: i === 0 ? "#38bdf8" : "rgba(148, 163, 184, 0.32)",
+    }),
+  )
+  const progressDotsRow = UIRow(...progressDotNodes).style({
+    gap: 5,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 2,
   })
   const subtitleText = UIText("").style({
     color: "#94a3b8",
@@ -240,7 +248,7 @@ export function attachStudioUI(
   const harmonyBar = UIColumn(
     UIRow(
       prevLvlBtn,
-      UIColumn(levelTitleText, ringBadgeText, progressDotsText).style({
+      UIColumn(levelTitleText, ringBadgeText, progressDotsRow).style({
         flex: 1,
         alignItems: "center",
         gap: 2,
@@ -435,10 +443,10 @@ export function attachStudioUI(
 
   // --- Bottom Dock (Single-Row Palette + Single-Row Controls) ---
   const makeAddBtn = (kind: PieceKind, label: string, accent: string) =>
-    UIButton(UIText(`+${label}`).style({ color: "#f8fafc", fontSize: 9.5, fontWeight: 700 }))
+    UIButton(UIText(`+${label}`).style({ color: "#f8fafc", fontSize: 9, fontWeight: 700 }))
       .style({
         paddingVertical: 5,
-        paddingHorizontal: 5,
+        paddingHorizontal: 4,
         borderRadius: 9,
         backgroundColor: "rgba(30, 41, 59, 0.85)",
         borderWidth: 1,
@@ -448,11 +456,11 @@ export function attachStudioUI(
       .named(`add-${kind}`)
       .onClick(() => engine.addPiece(kind))
 
-  const conductorBtnText = UIText("Кисть").style({ color: "#e2e8f0", fontSize: 9.5, fontWeight: 700 })
+  const conductorBtnText = UIText("Кисть").style({ color: "#e2e8f0", fontSize: 9, fontWeight: 700 })
   const conductorBtn = UIButton(conductorBtnText)
     .style({
       paddingVertical: 5,
-      paddingHorizontal: 6,
+      paddingHorizontal: 5,
       borderRadius: 9,
       backgroundColor: "rgba(56, 189, 248, 0.14)",
       borderWidth: 1,
@@ -475,9 +483,10 @@ export function attachStudioUI(
     conductorBtn,
   ).style({
     display: "none",
-    gap: 3,
+    gap: 2.5,
     justifyContent: "center",
     alignItems: "center",
+    flexWrap: "wrap",
   })
 
   const moodBtnText = UIText("• Эфир").style({ color: "#38bdf8", fontSize: 10.5, fontWeight: 700 })
@@ -1129,10 +1138,18 @@ export function attachStudioUI(
       const def = HARMONY_LEVELS[engine.levelIndex]
       levelTitleText.text = def.title
       ringBadgeText.text = engine.getRingProgressText()
-      progressDotsText.text = HARMONY_LEVELS.map((_, i) =>
-        engine.solvedLevels.has(i) ? "✦" : i === engine.levelIndex ? "●" : "○",
-      ).join(" ")
-      progressDotsText.style({ color: theme.primaryHex })
+      progressDotNodes.forEach((dot, i) => {
+        const solved = engine.solvedLevels.has(i)
+        const current = i === engine.levelIndex
+        dot.style({
+          width: current ? 15 : solved ? 9 : 5,
+          backgroundColor: solved
+            ? "#fde047"
+            : current
+              ? theme.primaryHex
+              : "rgba(148, 163, 184, 0.32)",
+        })
+      })
       subtitleText.text = def.hint
     } else {
       const titlePart = engine.activeTitle || "Свободный синтез"

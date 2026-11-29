@@ -215,7 +215,7 @@ function proceduralSculpture(prompt: string): ComposedSculptureDto {
   if (variant === 3) {
     return {
       title,
-      poeticNote: "Замкнутый квантовый цикл: сфера бесконечно телепортируется сквозь порталы A↔B",
+      poeticNote: "Замкнутый квантовый цикл: сфера бесконечно телепортируется сквозь порталы A → B",
       mood,
       bpm,
       emitter: { x: -2.0, y: 3.65, angle: -90, speed: 3.1, bpm },

@@ -92,6 +92,11 @@ class AetherSoundEngine {
       this.fallbackDrone.loop = true
       this.fallbackDrone.volume = 0.2
       this._fallbackReady = true
+      try {
+        this.startDrone()
+      } catch {
+        // Browsers may defer audio until first touch (handled in engine touchstart)
+      }
     } catch (err) {
       console.warn("Fallback audio init skipped:", err)
     }
@@ -129,6 +134,10 @@ class AetherSoundEngine {
         fade: 0.08,
         bus: "aether-notes",
       })
+    } else if (!this._muted && this._fallbackReady && this.fallbackBass) {
+      this.fallbackBass.time = 0
+      this.fallbackBass.volume = 0.2
+      this.fallbackBass.play()
     }
     return true
   }
@@ -381,6 +390,7 @@ class AetherSoundEngine {
     const len = this.fallbackNotes.length
     if (len > 0) {
       let idx = Math.abs(degree) % len
+      if (kind === "portal") idx = Math.min(len - 1, idx + 1)
       if (kind === "bumper") idx = Math.min(len - 1, idx + 2)
       if (kind === "ring") idx = Math.min(len - 1, idx + 3)
       const player = this.fallbackNotes[idx]
@@ -388,7 +398,7 @@ class AetherSoundEngine {
       player.volume = velGain * 0.85
       player.play()
     }
-    if ((kind === "bumper" || kind === "ring") && this.fallbackBass) {
+    if ((kind === "bumper" || kind === "ring" || kind === "portal") && this.fallbackBass) {
       this.fallbackBass.time = 0
       this.fallbackBass.volume = velGain * 0.35
       this.fallbackBass.play()
