@@ -590,7 +590,7 @@ export function attachStudioUI(
     .named("hud-bottom")
 
   // --- Concert Mode Floating Controls ---
-  const concertChordText = UIText("Cmaj9 · Живой Концерт").style({
+  const concertChordText = UIText("Живой Концерт · Эфир · 88 BPM").style({
     color: "#fde047",
     fontSize: 11,
     fontWeight: 700,
@@ -1099,8 +1099,7 @@ export function attachStudioUI(
   studioScene.widgets.append(galleryModal)
 
   const refresh = () => {
-    const chordName = soundEngine.getCurrentChordName()
-    concertChordText.text = `• ${chordName} · ${MOOD_THEMES[engine.mood].label} · ${engine.emitter.bpm} BPM`
+    concertChordText.text = `Живой Концерт · ${MOOD_THEMES[engine.mood].label} · ${engine.emitter.bpm} BPM`
 
     if (engine.concertMode) {
       topHud.hide()
