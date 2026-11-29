@@ -50,6 +50,9 @@ class AetherSoundEngine {
   private _beatCounter = 0
   private _lastNoteTime = 0
   private _lastChordTime = 0
+  private _lastBassTime = 0
+  private _lastVibrateTime = 0
+  private readonly _isAndroid = device.platform === "android"
 
   async init(): Promise<void> {
     if (this._ready || this._fallbackReady) return
@@ -246,7 +249,8 @@ class AetherSoundEngine {
     arWorldPos?: [number, number, number],
   ): number {
     const now = Time.unscaledNow
-    if (now - this._lastNoteTime < 0.022) return 0
+    const minInterval = audio.supported ? 0.022 : 0.09
+    if (now - this._lastNoteTime < minInterval) return 0
     const isHarmonicCluster = now - this._lastNoteTime < 0.17
     this._lastNoteTime = now
 
@@ -282,11 +286,14 @@ class AetherSoundEngine {
       }
     }
 
-    if (kind === "bumper") device.vibrate("rigid")
-    else if (kind === "ring" || kind === "portal") device.vibrate("medium")
-    else if (kind === "splitter") device.vibrate("selection")
-    else if (kind === "well") device.vibrate("soft")
-    else device.vibrate("tick")
+    if (!this._isAndroid || now - this._lastVibrateTime >= 0.07) {
+      this._lastVibrateTime = now
+      if (kind === "bumper") device.vibrate("rigid")
+      else if (kind === "ring" || kind === "portal") device.vibrate("medium")
+      else if (kind === "splitter") device.vibrate("selection")
+      else if (kind === "well") device.vibrate("soft")
+      else device.vibrate("tick")
+    }
 
     return baseIdx / Math.max(1, palette.length - 1)
   }
@@ -381,10 +388,14 @@ class AetherSoundEngine {
   }
 
   private playFallbackVoice(kind: PieceKind, degree: number, velGain: number): void {
+    const now = Time.unscaledNow
     if (kind === "well" && this.fallbackBass) {
-      this.fallbackBass.time = 0
-      this.fallbackBass.volume = velGain * 0.65
-      this.fallbackBass.play()
+      if (now - this._lastBassTime >= 0.24) {
+        this._lastBassTime = now
+        this.fallbackBass.time = 0
+        this.fallbackBass.volume = velGain * 0.65
+        this.fallbackBass.play()
+      }
       return
     }
     const len = this.fallbackNotes.length
@@ -398,7 +409,8 @@ class AetherSoundEngine {
       player.volume = velGain * 0.85
       player.play()
     }
-    if ((kind === "bumper" || kind === "ring" || kind === "portal") && this.fallbackBass) {
+    if ((kind === "bumper" || kind === "ring" || kind === "portal") && this.fallbackBass && now - this._lastBassTime >= 0.3) {
+      this._lastBassTime = now
       this.fallbackBass.time = 0
       this.fallbackBass.volume = velGain * 0.35
       this.fallbackBass.play()

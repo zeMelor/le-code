@@ -9,13 +9,22 @@ theme({
   colorScheme: "dark",
 })
 
-// Enable high-frequency coalesced touch input for silky prism dragging & strumming
-device.setPreciseTouch(true)
+const isAndroid = device.platform === "android"
+
+// Enable high-frequency coalesced touch input on iOS; keep steady 60 Hz pacing on Android
+if (!isAndroid) {
+  device.setPreciseTouch(true)
+} else {
+  device.setFrameRate(60)
+}
 
 // Boot AETHER — Kinetic 3D / AR Musical Sculpture built natively on LeCodes
 const studioScene = new Scene({
   skybox: "#040714",
-  antialias: "taa",
+  antialias: isAndroid ? false : "taa",
+  renderScale: isAndroid ? 0.78 : 1,
+  dynamicResolution: isAndroid ? { min: 0.6 } : false,
+  anisotropy: isAndroid ? 1 : 2,
 })
 
 const engine = new AetherEngine()
@@ -79,6 +88,7 @@ const ui = attachStudioUI(studioScene, engine, () => {
 
 engine.setCallbacks({
   onStateChange: () => ui.refresh(),
+  onResonanceChange: (pct, overdrive) => ui.updateResonance(pct, overdrive),
   onLevelComplete: (lvlIdx, isFinal) => ui.showVictory(lvlIdx, isFinal),
 })
 

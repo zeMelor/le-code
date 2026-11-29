@@ -21,12 +21,13 @@ import { ResonatorCanvas } from "./visualizer"
 
 const STORAGE_LEVEL_KEY = "aether.unlockedLevel.v1"
 const STORAGE_SOLVED_KEY = "aether.solvedSet.v1"
-const MAX_SPHERES = 16
+const IS_ANDROID = device.platform === "android"
+const MAX_SPHERES = IS_ANDROID ? 10 : 16
 const SPHERE_RADIUS = 0.18
 const BASE_GRAVITY_Y = -5.6
 const PRISM_BOUNCE = 0.88
 const AR_SCALE = 0.08
-const PREVIEW_DOT_COUNT = 22
+const PREVIEW_DOT_COUNT = IS_ANDROID ? 18 : 22
 
 class AetherSimSystem extends System<"aetherSim"> {
   engine?: AetherEngine
@@ -106,6 +107,7 @@ interface PieceVisual {
 
 export interface EngineCallbacks {
   onStateChange?: () => void
+  onResonanceChange?: (pct: number, overdrive: boolean) => void
   onLevelComplete?: (levelIndex: number, isFinal: boolean) => void
 }
 
@@ -251,13 +253,22 @@ export class AetherEngine {
     const theme = MOOD_THEMES[this.mood]
     const s = isAR ? AR_SCALE : 1
 
+    if (IS_ANDROID) {
+      scene.setDepthEffects(false)
+    }
+
     if (!isAR) {
       scene.skybox = theme.skyHex
       scene.environmentIntensity = 17500
       scene.camera.exposureCompensation = 0.55
       scene.postProcessing.apply({
         toneMapping: "neutral",
-        bloom: { intensity: 0.46, levels: 6, threshold: true },
+        bloom: {
+          intensity: IS_ANDROID ? 0.42 : 0.46,
+          levels: IS_ANDROID ? 4 : 6,
+          quality: IS_ANDROID ? "low" : "medium",
+          threshold: true,
+        },
         vignette: { midPoint: 0.48, feather: 0.58, roundness: 0.55 },
         contrast: 1.07,
         vibrance: 1.18,
@@ -265,7 +276,12 @@ export class AetherEngine {
     } else {
       scene.postProcessing.apply({
         toneMapping: "neutral",
-        bloom: { intensity: 0.38, levels: 5, threshold: true },
+        bloom: {
+          intensity: IS_ANDROID ? 0.34 : 0.38,
+          levels: IS_ANDROID ? 3 : 5,
+          quality: IS_ANDROID ? "low" : "medium",
+          threshold: true,
+        },
       })
     }
 
@@ -284,10 +300,10 @@ export class AetherEngine {
       direction: [-0.32, -0.84, -0.52],
       intensity: isAR ? 34000 : 38000,
       color: "#e0f2fe",
-      shadowsQuality: 1,
+      shadowsQuality: isAR ? 1 : IS_ANDROID ? 0 : 1,
       shadowDistance: isAR ? 3.5 : 26,
     })
-    const rimRange = isAR ? 2.2 : 16
+    const rimRange = isAR ? 2.2 : IS_ANDROID ? 9.5 : 16
     const rimPower = isAR ? 130 : 2500
 
     const rimLeft = Light.point({
@@ -307,8 +323,10 @@ export class AetherEngine {
     rimRight.position = [4.2, -1.8, 3.2]
     root.add(sun, rimLeft, rimRight)
 
-    const flashRange = isAR ? 0.95 : 6.5
-    this.flashLights = [0, 1].map(() => {
+    const flashRange = isAR ? 0.95 : IS_ANDROID ? 4.8 : 6.5
+    const flashCount = IS_ANDROID ? 1 : 2
+    this.flashTimers = Array.from({ length: flashCount }, () => 0)
+    this.flashLights = Array.from({ length: flashCount }, () => {
       const fl = Light.point({
         intensity: 0,
         range: flashRange,
@@ -403,19 +421,20 @@ export class AetherEngine {
       }),
     ]
 
-    // Velocity-stretched spark bursts (scaled cleanly for AR)
-    this.burstPool = [0, 1, 2, 3].map(() => {
+    // Velocity-stretched spark bursts (scaled cleanly for AR & lightweight on Android)
+    const burstSlots = IS_ANDROID ? [0, 1, 2] : [0, 1, 2, 3]
+    this.burstPool = burstSlots.map(() => {
       const p = new Particles({
         space: "world",
         rate: 0,
-        maxParticles: 72,
+        maxParticles: IS_ANDROID ? 32 : 72,
         render: "stretch",
         stretch: 0.085 * s,
         blend: "add",
         emissive: 3.4,
-        soft: true,
+        soft: !IS_ANDROID,
         shape: { type: "sphere", radius: 0.06 * s },
-        lifetime: { min: 0.22, max: 0.48 },
+        lifetime: { min: 0.22, max: 0.45 },
         size: curve(0.085 * s).from(1).to(0.1),
         opacity: curve(0.95).fade(0.04, 0.72),
         drag: 2.6,
@@ -683,11 +702,11 @@ export class AetherEngine {
     // Gentle upward cosmic stardust
     const dust = new Particles({
       space: "world",
-      rate: 10,
-      maxParticles: 84,
+      rate: IS_ANDROID ? 5 : 10,
+      maxParticles: IS_ANDROID ? 36 : 84,
       blend: "add",
       emissive: 1.8,
-      soft: true,
+      soft: !IS_ANDROID,
       shape: { type: "box", min: [-3.0, -0.2, -0.2], max: [3.0, 0.2, 0.2] },
       lifetime: { min: 3.6, max: 6.2 },
       size: curve(0.065).from(0.45).to(0.95),
@@ -1526,7 +1545,7 @@ export class AetherEngine {
       const prismGeo = createCrystalPrismGeometry(halfW * 0.92, halfH, 0.2)
       mainMesh = Mesh.from(prismGeo, {
         material: baseMat,
-        castShadows: true,
+        castShadows: this.inAR || !IS_ANDROID,
       })
       const capMat = Material.lit({
         color: spec.locked ? "#475569" : "#fef3c7",
@@ -1574,7 +1593,7 @@ export class AetherEngine {
       })
       mainMesh = Mesh.from(createBumperDrumGeometry(r, 0.16, 20), {
         material: drumBodyMat,
-        castShadows: true,
+        castShadows: this.inAR || !IS_ANDROID,
       })
       const rimMat = Material.lit({
         color: theme.secondaryHex,
@@ -1631,7 +1650,7 @@ export class AetherEngine {
       mainMesh = Mesh.from(getCachedOctahedron(), {
         scale: baseScale,
         material: baseMat,
-        castShadows: true,
+        castShadows: this.inAR || !IS_ANDROID,
       })
       const halo = Mesh.from(getCachedTorus(0.48 * size, 0.026, 32, 10), { material: glowMat })
       root.add(mainMesh, halo)
@@ -1661,7 +1680,7 @@ export class AetherEngine {
       })
       mainMesh = Mesh.from(getCachedTorus(0.45 * size, 0.036, 36, 10), {
         material: gateOuterMat,
-        castShadows: true,
+        castShadows: this.inAR || !IS_ANDROID,
       })
       orbitalA = Mesh.from(getCachedTorus(0.29 * size, 0.022, 28, 8), {
         material: gateInnerMat,
@@ -1831,34 +1850,37 @@ export class AetherEngine {
     this.worldRoot.add(mesh)
 
     const ribbon = new Trail({
-      time: 0.48,
+      time: IS_ANDROID ? 0.38 : 0.48,
       width: curve(0.32 * s).to(0),
       opacity: curve(0.95).to(0),
-      minDistance: 0.04 * s,
-      maxPoints: 96,
-      smooth: true,
+      minDistance: (IS_ANDROID ? 0.075 : 0.04) * s,
+      maxPoints: IS_ANDROID ? 36 : 96,
+      smooth: !IS_ANDROID,
       blend: "add",
       emissive: 3.6,
       color: splitGen > 0 ? theme.accentHex : theme.primaryHex,
     })
     mesh.add(ribbon)
 
-    const wake = new Particles({
-      space: "world",
-      rate: 0,
-      rateOverDistance: 16 / s,
-      maxParticles: 40,
-      render: "quad",
-      smooth: true,
-      blend: "add",
-      emissive: 2.6,
-      soft: true,
-      lifetime: { min: 0.22, max: 0.38 },
-      size: curve(0.28 * s).from(1).to(0.06),
-      opacity: curve(0.65).to(0),
-      color: splitGen > 0 ? theme.accentHex : theme.primaryHex,
-    })
-    mesh.add(wake)
+    // On Android the luminous Trail ribbon alone delivers the full comet tail without 16 extra particle emitters
+    if (!IS_ANDROID) {
+      const wake = new Particles({
+        space: "world",
+        rate: 0,
+        rateOverDistance: 16 / s,
+        maxParticles: 40,
+        render: "quad",
+        smooth: true,
+        blend: "add",
+        emissive: 2.6,
+        soft: true,
+        lifetime: { min: 0.22, max: 0.38 },
+        size: curve(0.28 * s).from(1).to(0.06),
+        opacity: curve(0.65).to(0),
+        color: splitGen > 0 ? theme.accentHex : theme.primaryHex,
+      })
+      mesh.add(wake)
+    }
 
     const actor: SphereActor = {
       id: this.nextSphereId++,
@@ -1926,7 +1948,7 @@ export class AetherEngine {
       const b = this.burstPool[this.burstCursor % this.burstPool.length]
       this.burstCursor++
       b.position = [x, y, 0.08]
-      b.spawn(18)
+      b.spawn(IS_ANDROID ? 8 : 18)
     }
     const fIdx = this.burstCursor % this.flashLights.length
     const fl = this.flashLights[fIdx]
@@ -1971,10 +1993,15 @@ export class AetherEngine {
   }
 
   private notifyResonanceIfChanged(): void {
-    const bucket = Math.round(this.getSupernovaProgress() * 20)
+    const progress = this.getSupernovaProgress()
+    const bucket = Math.round(progress * 20)
     if (bucket !== this.lastNotifiedResonance) {
       this.lastNotifiedResonance = bucket
-      this.callbacks.onStateChange?.()
+      if (this.callbacks.onResonanceChange) {
+        this.callbacks.onResonanceChange(Math.round(progress * 100), this.overdriveTimer > 0)
+      } else {
+        this.callbacks.onStateChange?.()
+      }
     }
   }
 
@@ -2114,10 +2141,12 @@ export class AetherEngine {
     }
     if (!this.inAR) {
       this.resonator.setOverdrive(odRatio)
-      const targetBloom = Number((0.46 + odRatio * 0.12).toFixed(2))
-      if (targetBloom !== this.lastOverdriveBloom && this.activeScene) {
-        this.lastOverdriveBloom = targetBloom
-        this.activeScene.postProcessing.apply({ bloom: { intensity: targetBloom } })
+      if (!IS_ANDROID) {
+        const targetBloom = Number((0.46 + odRatio * 0.12).toFixed(2))
+        if (targetBloom !== this.lastOverdriveBloom && this.activeScene) {
+          this.lastOverdriveBloom = targetBloom
+          this.activeScene.postProcessing.apply({ bloom: { intensity: targetBloom } })
+        }
       }
     }
 
@@ -2164,10 +2193,13 @@ export class AetherEngine {
     for (const vis of this.pieceVisuals.values()) {
       if (vis.pulse > 0.005) {
         vis.pulse = Math.max(0, vis.pulse - dt * 4.2)
-        const f = 1 + vis.pulse * 0.2
-        vis.mainMesh.scale = [vis.baseScale[0] * f, vis.baseScale[1] * f, vis.baseScale[2] * f]
-      } else {
-        vis.mainMesh.scale = vis.baseScale
+        if (vis.pulse <= 0.005) {
+          vis.pulse = 0
+          vis.mainMesh.scale = vis.baseScale
+        } else {
+          const f = 1 + vis.pulse * 0.2
+          vis.mainMesh.scale = [vis.baseScale[0] * f, vis.baseScale[1] * f, vis.baseScale[2] * f]
+        }
       }
       if (vis.orbitalA && vis.orbitalB) {
         vis.orbitalA.eulerAngles = [58, this.timeAccum * 95, this.timeAccum * 40]
@@ -2762,6 +2794,7 @@ export class AetherEngine {
         soundEngine.playUiTick()
         this.callbacks.onStateChange?.()
 
+        let lastPreviewAt = 0
         ev.track({
           onMove: (m) => {
             const mpt = this.screenToWorldXY(scene, m.clientX, m.clientY)
@@ -2774,6 +2807,13 @@ export class AetherEngine {
             if (targetVis.spec.kind === "portal") {
               this.syncPortalTethers()
             }
+            const now = Time.unscaledNow
+            if (!IS_ANDROID || now - lastPreviewAt >= 0.025) {
+              lastPreviewAt = now
+              this.updatePreviewDots()
+            }
+          },
+          onEnd: () => {
             this.updatePreviewDots()
           },
         })

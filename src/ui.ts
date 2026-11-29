@@ -32,8 +32,13 @@ const AI_QUICK_PROMPTS = [
 
 export interface AetherUIHandle {
   refresh(): void
+  updateResonance(pct: number, overdrive: boolean): void
   showVictory(levelIndex: number, isFinal: boolean): void
 }
+
+const IS_ANDROID_UI = device.platform === "android"
+const HUD_BLUR = IS_ANDROID_UI ? 0 : 18
+const HUD_BAR_BLUR = IS_ANDROID_UI ? 0 : 20
 
 export function attachStudioUI(
   studioScene: Scene,
@@ -262,8 +267,8 @@ export function attachStudioUI(
     paddingVertical: 8,
     paddingHorizontal: 12,
     borderRadius: 16,
-    backgroundColor: "rgba(7, 11, 26, 0.58)",
-    backdropBlur: 18,
+    backgroundColor: IS_ANDROID_UI ? "rgba(7, 11, 26, 0.84)" : "rgba(7, 11, 26, 0.58)",
+    backdropBlur: HUD_BLUR,
     borderWidth: 1,
     borderColor: "rgba(148, 163, 184, 0.16)",
   })
@@ -326,8 +331,8 @@ export function attachStudioUI(
     paddingVertical: 8,
     paddingHorizontal: 10,
     borderRadius: 16,
-    backgroundColor: "rgba(7, 11, 26, 0.58)",
-    backdropBlur: 18,
+    backgroundColor: IS_ANDROID_UI ? "rgba(7, 11, 26, 0.84)" : "rgba(7, 11, 26, 0.58)",
+    backdropBlur: HUD_BLUR,
     borderWidth: 1,
     borderColor: "rgba(148, 163, 184, 0.16)",
   })
@@ -357,8 +362,8 @@ export function attachStudioUI(
       paddingVertical: 5,
       paddingHorizontal: 7,
       borderRadius: 99,
-      backgroundColor: "rgba(8, 13, 30, 0.8)",
-      backdropBlur: 20,
+      backgroundColor: IS_ANDROID_UI ? "rgba(8, 13, 30, 0.92)" : "rgba(8, 13, 30, 0.8)",
+      backdropBlur: HUD_BAR_BLUR,
       borderWidth: 1,
       borderColor: "rgba(148, 163, 184, 0.18)",
     }),
@@ -590,8 +595,8 @@ export function attachStudioUI(
       paddingHorizontal: 6,
       gap: 7,
       borderRadius: 20,
-      backgroundColor: "rgba(8, 13, 30, 0.82)",
-      backdropBlur: 20,
+      backgroundColor: IS_ANDROID_UI ? "rgba(8, 13, 30, 0.92)" : "rgba(8, 13, 30, 0.82)",
+      backdropBlur: HUD_BAR_BLUR,
       borderWidth: 1,
       borderColor: "rgba(148, 163, 184, 0.18)",
       colorScheme: "dark",
@@ -615,8 +620,8 @@ export function attachStudioUI(
             paddingVertical: 8,
             paddingHorizontal: 13,
             borderRadius: 99,
-            backgroundColor: "rgba(250, 204, 21, 0.18)",
-            backdropBlur: 18,
+            backgroundColor: IS_ANDROID_UI ? "rgba(32, 26, 12, 0.9)" : "rgba(250, 204, 21, 0.18)",
+            backdropBlur: HUD_BLUR,
             borderWidth: 1,
             borderColor: "rgba(250, 204, 21, 0.45)",
           })
@@ -626,8 +631,8 @@ export function attachStudioUI(
             paddingVertical: 8,
             paddingHorizontal: 13,
             borderRadius: 99,
-            backgroundColor: "rgba(15, 23, 42, 0.78)",
-            backdropBlur: 18,
+            backgroundColor: IS_ANDROID_UI ? "rgba(15, 23, 42, 0.92)" : "rgba(15, 23, 42, 0.78)",
+            backdropBlur: HUD_BLUR,
             borderWidth: 1,
             borderColor: "rgba(56, 189, 248, 0.45)",
           })
@@ -645,8 +650,8 @@ export function attachStudioUI(
             paddingVertical: 8,
             paddingHorizontal: 14,
             borderRadius: 99,
-            backgroundColor: "rgba(15, 23, 42, 0.78)",
-            backdropBlur: 18,
+            backgroundColor: IS_ANDROID_UI ? "rgba(15, 23, 42, 0.92)" : "rgba(15, 23, 42, 0.78)",
+            backdropBlur: HUD_BLUR,
             borderWidth: 1,
             borderColor: "rgba(168, 85, 247, 0.45)",
           })
@@ -1205,8 +1210,16 @@ export function attachStudioUI(
     victoryModal.show()
   }
 
+  const updateResonance = (pct: number, overdrive: boolean) => {
+    const theme = MOOD_THEMES[engine.mood]
+    resonanceFill.style({
+      width: `${Math.max(0, Math.min(100, pct))}%`,
+      backgroundColor: overdrive ? "#fde047" : theme.primaryHex,
+    })
+  }
+
   refresh()
-  return { refresh, showVictory }
+  return { refresh, updateResonance, showVictory }
 }
 
 export function attachArUI(
@@ -1236,8 +1249,8 @@ export function attachArUI(
       paddingHorizontal: 14,
       gap: 2,
       borderRadius: 18,
-      backgroundColor: "rgba(8, 13, 30, 0.8)",
-      backdropBlur: 18,
+      backgroundColor: IS_ANDROID_UI ? "rgba(8, 13, 30, 0.9)" : "rgba(8, 13, 30, 0.8)",
+      backdropBlur: HUD_BLUR,
       borderWidth: 1,
       borderColor: "rgba(253, 224, 71, 0.4)",
     }),
@@ -1352,8 +1365,8 @@ export function attachArUI(
       paddingVertical: 8,
       paddingHorizontal: 12,
       borderRadius: 20,
-      backgroundColor: "rgba(8, 13, 30, 0.84)",
-      backdropBlur: 20,
+      backgroundColor: IS_ANDROID_UI ? "rgba(8, 13, 30, 0.92)" : "rgba(8, 13, 30, 0.84)",
+      backdropBlur: HUD_BAR_BLUR,
       borderWidth: 1,
       borderColor: "rgba(148, 163, 184, 0.22)",
     }),
